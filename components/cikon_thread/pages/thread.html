@@ -47,10 +47,81 @@
     .cm-go.stop { background: var(--surface); border-color: var(--reset); color: var(--reset); }
     .cm-go:disabled { opacity: .5; cursor: default; }
     .cm-sq { display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor; }
+    .cm-spin { display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: nw-spin 1s linear infinite; }
     .cm-msg { margin: 7px 18px 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cm-msg.err { color: var(--reset); }
     .cm-off { color: var(--reset); opacity: .85; font-weight: 600; }
     .cm-off.cm-on { color: #6fae84; opacity: 1; }
+    /* Network: join, create, scan, leave */
+    .wrap { --nw-p: #a98ad0; --nw-b: #6f8fd6; --nw-a: #d9b27a; --nw-r: #d98e84; }
+    [data-theme="dark"] .wrap { --nw-b: #92abe8; }
+    /* Without a network the page is one narrow card */
+    .wrap.narrow { max-width: 640px; }
+    #th-join { margin-bottom: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; overflow: hidden; box-shadow: 0 8px 30px var(--shadow); }
+    #th-join[hidden], #th-joining[hidden] { display: none; }
+    .nw-hero { padding: 22px 20px; background: linear-gradient(135deg, color-mix(in srgb, var(--nw-p) 24%, var(--surface)), var(--surface) 75%); }
+    .nw-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .nw-ic { flex: none; width: 44px; height: 44px; margin: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(140deg, #b89be0, #8f74c4); box-shadow: 0 0 0 6px color-mix(in srgb, var(--nw-p) 18%, transparent), 0 0 0 12px color-mix(in srgb, var(--nw-p) 9%, transparent); }
+    .nw-wait { display: inline-flex; align-items: center; gap: 7px; }
+    .nw-wait::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--nw-a); }
+    .nw-key { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 26px; border: 1px dashed color-mix(in srgb, var(--nw-p) 55%, transparent); background: color-mix(in srgb, var(--nw-p) 10%, transparent); }
+    .nw-key .nw-pskd { min-width: 0; overflow-wrap: anywhere; color: color-mix(in srgb, var(--nw-p) 55%, var(--text)); }
+    .nw-key .nw-btn { border-color: transparent; background: color-mix(in srgb, var(--nw-p) 22%, var(--surface)); }
+    .nw-part { padding: 18px 20px; border-top: 1px solid var(--divider); }
+    .nw-create .th-sec-ic { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .nw-chan { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .nw-chan select { width: 84px; }
+    #nw-join-scan { border-top: 1px solid var(--divider); }
+    #nw-join-scan .cell { margin: 0; padding: 18px 20px; }
+    #nw-join-scan .card { border-color: var(--divider); box-shadow: none; }
+    #nw-join-scan .nw-net { background: var(--surface2); }
+    .nw-joining { margin-bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 38px 20px 34px; text-align: center; border: 1px solid var(--border); border-radius: 24px; }
+    .nw-spin { width: 44px; height: 44px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--nw-p) 22%, transparent); border-top-color: var(--nw-p); animation: nw-spin 1s linear infinite; }
+    @keyframes nw-spin { to { transform: rotate(360deg); } }
+    #nw-scan-cell .th-sec-ic { color: var(--nw-b); background: color-mix(in srgb, var(--nw-b) 18%, transparent); }
+    #nw-scan { border-color: color-mix(in srgb, var(--nw-b) 45%, transparent); background: color-mix(in srgb, var(--nw-b) 16%, var(--surface)); }
+    #nw-list, .th-addrs { overflow: hidden; }
+    .nw-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .nw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .nw-pskd { font-size: 17px; font-weight: 700; letter-spacing: .08em; user-select: all; -webkit-user-select: all; }
+    .nw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px 12px; }
+    .nw-head .label { margin: 0; }
+    .nw-in { height: 40px; box-sizing: border-box; padding: 0 16px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
+    .nw-in.name { flex: 1 1 200px; min-width: 0; }
+    .nw-btn { flex: none; height: 36px; padding: 0 18px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .nw-btn.sm { height: 30px; padding: 0 14px; font-size: 12px; }
+    .nw-btn.go { background: var(--accent); border-color: transparent; color: #2f2a26; }
+    .nw-btn.red { border-color: var(--reset); color: var(--reset); }
+    .nw-btn.fill { background: var(--reset); border-color: var(--reset); color: #fff; }
+    .nw-btn:disabled { opacity: .5; cursor: default; }
+    .nw-btn.go:disabled { opacity: 1; color: var(--muted); background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+    .nw-msg { margin: 7px 18px 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+    .nw-msg:empty { display: none; }
+    .nw-msg.err { color: var(--reset); }
+    .nw-net { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; background: var(--surface); font-size: 13px; }
+    .nw-net + .nw-net { border-top: 1px solid var(--divider); }
+    .nw-net-l { min-width: 0; }
+    .nw-net-r { flex: none; display: flex; align-items: center; gap: 10px; }
+    .nw-net small { display: block; font-size: 11.5px; color: var(--muted); }
+    .nw-net-r small { min-width: 54px; text-align: right; }
+    .nw-ch { padding: 3px 9px; border-radius: 10px; font-size: 11.5px; font-weight: 700; color: var(--nw-b); background: color-mix(in srgb, var(--nw-b) 16%, transparent); }
+    /* Signal: four bars, the weaker the fewer are lit */
+    .nw-sig { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; color: var(--accent); }
+    .nw-sig i { width: 3px; border-radius: 1px; background: currentColor; }
+    .nw-sig i:nth-child(1) { height: 5px; }
+    .nw-sig i:nth-child(2) { height: 8px; }
+    .nw-sig i:nth-child(3) { height: 11px; }
+    .nw-sig i:nth-child(4) { height: 14px; }
+    .nw-sig.mid { color: var(--nw-a); }
+    .nw-sig.mid i:nth-child(4) { opacity: .25; }
+    .nw-sig.weak { color: var(--nw-r); }
+    .nw-sig.weak i:nth-child(n+3) { opacity: .25; }
+    .nw-cur { margin-left: 8px; padding: 2px 8px; border-radius: 9px; font-size: 10.5px; font-weight: 700; color: #6fae84; background: color-mix(in srgb, #6fae84 16%, transparent); }
+    .nw-dlg { width: 420px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 22px; border: 1px solid var(--border); border-radius: 22px; background: var(--surface); color: var(--text); }
+    .nw-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+    .nw-dlg h2 { margin: 0 0 10px; font-size: 16px; }
+    .nw-dlg p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+    .nw-dlg .nw-row { justify-content: flex-end; }
   </style>
 </head>
 <body>
@@ -79,9 +150,40 @@
     </header>
 
     <section class="card th-none" id="th-none" hidden>
-      <div class="row-title">No Thread data</div>
-      <div class="row-sub">This device does not report a Thread border router.</div>
+      <div class="row-title">Waiting for Thread data…</div>
+      <div class="row-sub">The device reports it a few seconds after the start.</div>
     </section>
+
+    <!-- No network: join through a commissioner or create one -->
+    <div id="th-join" hidden>
+      <section class="nw-hero">
+        <div class="nw-top">
+          <span class="nw-ic"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="3" r="1.6"></circle><circle cx="3.4" cy="12" r="1.6"></circle><circle cx="12.6" cy="12" r="1.6"></circle><path d="M7.2 4.4 4.2 10.6M8.8 4.4l3 6.2M5 12h6"></path></svg></span>
+          <div>
+            <div class="row-title">No Thread network</div>
+            <div class="row-sub"><span class="nw-wait">Waiting for a commissioner</span><br>Add this device with the PSKd below.</div>
+          </div>
+        </div>
+        <div class="nw-key"><span class="mono nw-pskd" id="nw-pskd">–</span><button class="nw-btn" id="nw-copy" type="button">Copy</button></div>
+      </section>
+      <section class="nw-part nw-create">
+        <div class="nw-head"><span class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3v10M3 8h10"></path></svg></span>Create network</span></div>
+        <form class="nw-row" id="nw-create">
+          <input class="nw-in name" id="nw-name" type="text" maxlength="16" placeholder="Network name (max 16)" aria-label="Network name" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <label class="nw-chan">Channel:<select class="nw-in" id="nw-channel"></select></label>
+          <button class="nw-btn go" id="nw-create-btn" type="submit" disabled>Create</button>
+        </form>
+        <div class="nw-msg" id="nw-create-msg"></div>
+      </section>
+      <div id="nw-join-scan"></div>
+    </div>
+
+    <!-- The network is there, the device is not attached to it yet -->
+    <div class="nw-hero nw-joining" id="th-joining" hidden>
+      <div class="nw-spin"></div>
+      <div class="row-title" id="nw-joining-title">Joining the network…</div>
+      <div class="row-sub">The device has the network key and is attaching.<br>This takes up to a minute.</div>
+    </div>
 
     <div id="th-body" hidden>
       <!-- Network -->
@@ -109,6 +211,16 @@
                 <div class="item kv-wrap" id="th-baid-row"><span class="k">Border Agent ID</span><span class="v mono" id="th-baid">–</span></div>
               </div>
             </section>
+            <section class="cell">
+              <div class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"></circle><path d="M2 8h12M8 2c2.2 2.2 2.2 9.8 0 12M8 2c-2.2 2.2-2.2 9.8 0 12"></path></svg></span>IPv6 addresses</div>
+              <div class="card list th-addrs">
+                <div class="item kv-wrap" id="th-omr-row"><span class="k">OMR prefix</span><span class="v mono" id="th-omr">–</span></div>
+                <div class="th-subhead"><span>Addresses</span><span class="count" id="th-addr-count">0</span></div>
+                <div id="th-addr-list"></div>
+              </div>
+            </section>
+          </div>
+          <div class="col">
             <section class="cell" id="cm-cell" hidden>
               <div class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"></path><path d="M5.8 8l1.6 1.6L10.4 6.6"></path></svg></span>Commissioner</div>
               <div class="cm-wrap">
@@ -136,15 +248,21 @@
                 <div id="th-dev-list"></div>
               </div>
             </section>
-          </div>
-          <div class="col">
+            <div id="nw-body-scan">
+              <!-- Moved by the script to the view that is shown -->
+              <section class="cell" id="nw-scan-cell">
+                <div class="nw-head"><span class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg></span>Nearby networks</span><button class="nw-btn sm" id="nw-scan" type="button">Scan</button></div>
+                <div class="card list" id="nw-list" hidden></div>
+                <div class="nw-msg" id="nw-scan-msg"></div>
+              </section>
+            </div>
             <section class="cell">
-              <div class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"></circle><path d="M2 8h12M8 2c2.2 2.2 2.2 9.8 0 12M8 2c-2.2 2.2-2.2 9.8 0 12"></path></svg></span>IPv6 addresses</div>
-              <div class="card list th-addrs">
-                <div class="item kv-wrap" id="th-omr-row"><span class="k">OMR prefix</span><span class="v mono" id="th-omr">–</span></div>
-                <div class="th-subhead"><span>Addresses</span><span class="count" id="th-addr-count">0</span></div>
-                <div id="th-addr-list"></div>
+              <div class="nw-head"><span class="label section-label th-sec"><span class="th-sec-ic"><svg class="th-ic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3H3v10h3M10 5l3 3-3 3M13 8H6"></path></svg></span>Leave network</span></div>
+              <div class="card nw-card">
+                <span class="row-sub">Erases the dataset and restarts the device.</span>
+                <div class="nw-row"><button class="nw-btn red" id="nw-forget" type="button">Forget network</button></div>
               </div>
+              <div class="nw-msg" id="nw-forget-msg"></div>
             </section>
           </div>
         </div>
@@ -157,6 +275,15 @@
 
     <footer class="footer" id="footer"></footer>
   </main>
+
+  <dialog class="nw-dlg" id="nw-dlg">
+    <h2 id="nw-dlg-title">Forget network?</h2>
+    <p id="nw-dlg-text"></p>
+    <div class="nw-row">
+      <button class="nw-btn go" id="nw-dlg-cancel" type="button" autofocus>Cancel</button>
+      <button class="nw-btn fill" id="nw-dlg-ok" type="button">Forget</button>
+    </div>
+  </dialog>
 
   <div class="reconnect" id="reconnect" hidden>
     <div class="reconnect-pill"><span class="reconnect-spin"></span>Reconnecting to device…</div>
@@ -175,7 +302,9 @@
     var CM_RE = /^[ABCDEFGHJKLMNPRSTUVWXY0-9]{6,32}$/;
     var CM_ALPHA = "ABCDEFGHJKLMNPRSTUVWXY0123456789"; // 22 letters (no I O Q Z) + 10 digits = 32
     // PSKd lives in memory only: never stored, never logged.
-    var cm = { last: null, optimistic: false, pending: false, minutes: 2, pskd: null, total: 0, endAt: 0, failed: "", copied: false };
+    // wait: "on" or "off" from the click until /tele shows that the device has done it
+    var cm = { last: null, wait: "", sentAt: 0, pending: false, minutes: 2, pskd: null, total: 0, endAt: 0, failed: "", copied: false };
+    var CM_WAIT_MS = 8000;
     // Rewrite a list only when its HTML changed: replacing it every poll collapses the page height and iOS Safari jumps to the top.
     function setHTML(id, html) { var el = $(id); if (el.__html !== html) { el.__html = html; el.innerHTML = html; } }
     var $ = function (id) { return document.getElementById(id); };
@@ -220,7 +349,7 @@
     function mmss(s) { return ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2); }
     function cmMode() {
       var c = cm.last || {};
-      if (cm.optimistic) return "petition";
+      if (cm.wait === "on") return "petition";
       if (c.state === "active") return cmLeft() > 0 ? "active" : "idle";
       return c.state === "petition" ? "petition" : "idle";
     }
@@ -229,24 +358,28 @@
       if (!c || typeof c !== "object") { cell.hidden = true; cm.last = null; return; }
       cell.hidden = false;
       if (c !== cm.last) { // new telemetry sample: resync
-        cm.last = c; cm.optimistic = false; cm.failed = "";
+        cm.last = c; cm.failed = "";
+        // An error right after the click may still be the one from before it
+        if (cm.wait === "off" ? c.state === "disabled" : cm.wait === "on" && (c.state !== "disabled" || (c.error && Date.now() - cm.sentAt > 900))) cm.wait = "";
         if (c.state === "active") {
           var rem = Number(c.remaining) || 0;
           cm.endAt = Date.now() + rem * 1000;
           var tmo = Number(c.timeout) || 0;
           if (tmo > 0) cm.total = tmo;
           else if (cm.pskd && rem > cm.total) cm.total = rem;
-        } else if (c.state === "disabled") { cm.pskd = null; cm.total = 0; }
+        } else if (c.state === "disabled" && cm.wait !== "on") { cm.pskd = null; cm.total = 0; }
       }
       cmDraw();
     }
     var IC_ARROW = '<svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>';
     var IC_STOP = '<span class="cm-sq"></span>';
+    var IC_WAIT = '<span class="cm-spin"></span>';
     var IC_COPY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="2"></rect><path d="M10.5 3.5h-6a1 1 0 0 0-1 1v6"></path></svg>';
     var IC_OK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"></path></svg>';
     function cmIcon(id, html) { var el = $(id); if (el.__ic !== html) { el.__ic = html; el.innerHTML = html; } }
     function cmDraw() {
       if ($("cm-cell").hidden || !cm.last) return;
+      if (cm.wait && Date.now() - cm.sentAt > CM_WAIT_MS) { cm.wait = ""; cm.failed = "No answer, try again"; }
       var c = cm.last, mode = cmMode();
       var idle = mode === "idle", act = mode === "active", pet = mode === "petition";
       var inp = $("cm-pskd"), v = inp.value, valid = CM_RE.test(v), known = !!cm.pskd;
@@ -268,11 +401,12 @@
       $("cm-fill").hidden = !fill;
       if (fill) $("cm-fill").style.width = Math.min(100, left / cm.total * 100) + "%";
       var mb = $("cm-main");
-      cmIcon("cm-main", idle ? IC_ARROW : IC_STOP);
+      cmIcon("cm-main", cm.wait ? IC_WAIT : idle ? IC_ARROW : IC_STOP);
       mb.classList.toggle("ready", idle && valid);
       mb.classList.toggle("stop", !idle);
-      mb.disabled = cm.pending || (idle && !valid);
-      var label = idle ? "Start commissioner" : act ? "Stop commissioner " + mmss(left) : "Stop commissioner";
+      mb.disabled = cm.pending || !!cm.wait || (idle && !valid);
+      var waiting = cm.wait === "off" ? "Stopping commissioner…" : cm.wait === "on" ? "Starting commissioner…" : "";
+      var label = waiting || (idle ? "Start commissioner" : act ? "Stop commissioner " + mmss(left) : "Stop commissioner");
       mb.title = label; mb.setAttribute("aria-label", label);
       var err = "";
       if (idle && v) {
@@ -280,25 +414,26 @@
         if (bad) err = "Not allowed: " + Array.from(new Set(bad.split(""))).join(" ") + " (use A-Z without I O Q Z, and 0-9)";
         else if (v.length < 6) err = "At least 6 characters (" + v.length + "/6)";
       }
-      var raw = cm.failed || (c.error ? String(c.error) : "");
-      var msg = raw || err || (act ? "" : pet ? "Starting commissioner..." : "");
+      var raw = waiting ? "" : cm.failed || (c.error ? String(c.error) : "");
+      var msg = waiting || raw || err || (act ? "" : pet ? "Starting commissioner…" : "");
       var me = $("cm-msg"); me.textContent = msg;
       if (!msg) { var lead = document.createElement("span"); lead.className = act ? "cm-off cm-on" : "cm-off"; lead.textContent = act ? "Active" : "Disabled."; me.appendChild(lead); me.appendChild(document.createTextNode(act ? " - joiners with this PSKd can join" : " PSKd: 6-32 chars, A-Z (no I O Q Z), 0-9")); } me.classList.toggle("err", !!(raw || err)); me.title = me.textContent;
     }
-    function cmPost(body, ok) {
-      cm.pending = true; cm.failed = ""; cmDraw();
+    function cmPost(body, wait, ok) {
+      cm.pending = true; cm.failed = ""; cm.wait = wait; cm.sentAt = Date.now(); cmDraw();
       fetch("/cmnd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-        .then(function (r) { if (!r.ok) throw new Error("bad"); ok(); })
-        .catch(function () { cm.failed = "Request failed"; })
-        .finally(function () { cm.pending = false; cmDraw(); loadTele(); }); // real result = next /tele
+        // The command waits in a queue: an immediate /tele would still show the previous state
+        .then(function (r) { if (!r.ok) throw new Error("bad"); ok(); setTimeout(loadTele, 1000); })
+        .catch(function () { cm.wait = ""; cm.failed = "Request failed"; })
+        .finally(function () { cm.pending = false; cmDraw(); });
     }
     function cmStart() {
       var v = $("cm-pskd").value;
-      if (cm.pending || !CM_RE.test(v)) return;
+      if (cm.pending || cm.wait || !CM_RE.test(v)) return;
       var secs = cm.minutes * 60;
-      cmPost({ commissioner: { pskd: v, timeout: secs } }, function () { cm.pskd = v; cm.total = secs; cm.optimistic = true; });
+      cmPost({ commissioner: { pskd: v, timeout: secs } }, "on", function () { cm.pskd = v; cm.total = secs; });
     }
-    function cmStop() { if (!cm.pending) cmPost({ commissioner: "off" }, function () {}); }
+    function cmStop() { if (!cm.pending && !cm.wait) cmPost({ commissioner: "off" }, "off", function () {}); }
     function cmGenerate() {
       var a = new Uint8Array(8); crypto.getRandomValues(a); // 32-symbol alphabet: & 31 is unbiased
       var s = ""; for (var i = 0; i < a.length; i++) s += CM_ALPHA.charAt(a[i] & 31);
@@ -341,6 +476,119 @@
       if (!m[q]) return;
       t.thread.commissioner = m[q];
       if (q === "mine") { cm.pskd = "K7M2X9QA"; cm.total = 180; }
+    }
+
+    // ---- network: create, scan, forget ----
+    // /cmnd only says the command was taken. Whether it worked shows in a later /tele
+    var CREATE_WAIT_MS = 25000; // the Thread tele is refreshed every 10 s
+    var nw = { scanSent: false, scanFailed: false, createAt: 0, createError: "", forgetSent: false, forgetError: "", fromJoin: false, created: false };
+    // dBm → the class of the signal bars
+    function nwSignal(rssi) { return rssi >= -60 ? "" : rssi >= -75 ? " mid" : " weak"; }
+    function nwPost(body) {
+      return fetch("/cmnd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { if (!r.ok) throw new Error("bad"); });
+    }
+    function nwMsg(id, text, error) { var el = $(id); el.textContent = text; el.classList.toggle("err", !!error); }
+    // The firmware takes 16 bytes, not 16 characters
+    function nwNameValid(v) { return v.length > 0 && new TextEncoder().encode(v).length <= 16; }
+    function nwDraw() {
+      var th = (state.tele || {}).thread || {};
+      var scan = th.scan || null;
+      var scanning = nw.scanSent || !!(scan && scan.state === "scanning");
+      var btn = $("nw-scan");
+      btn.disabled = scanning;
+      btn.textContent = scanning ? "Scanning…" : "Scan";
+
+      var nets = scan && Array.isArray(scan.networks) ? scan.networks : [];
+      var done = !!(scan && scan.state === "done");
+      $("nw-list").hidden = !nets.length && !done;
+      setHTML("nw-list", nets.length
+        ? nets.map(function (n) {
+            var cur = th.ext_panid && n.ext_panid === th.ext_panid ? '<span class="nw-cur">current</span>' : "";
+            return '<div class="nw-net"><span class="nw-net-l"><b>' + esc(val(n.name)) + '</b>' + cur + '<small class="mono">' + esc(val(n.ext_panid)) + '</small></span>' +
+              '<span class="nw-net-r"><span class="nw-ch">ch ' + esc(val(n.channel)) + '</span><span class="nw-sig' + nwSignal(n.rssi) + '"><i></i><i></i><i></i><i></i></span><small>' + esc(val(n.rssi, " dBm")) + '</small></span></div>';
+          }).join("")
+        : '<div class="item th-empty">No networks heard</div>');
+
+      var failed = nw.scanFailed || !!(scan && scan.state === "failed");
+      var busy = !!(scan && scan.state === "busy");
+      var problem = scanning ? "" : failed ? "Scan failed" : busy ? "The radio is busy, try again in a moment" : "";
+      var hint = th.network != null ? "Thread traffic pauses for a few seconds while scanning." : "";
+      nwMsg("nw-scan-msg", problem || hint, !!problem);
+
+      if (nw.createAt && Date.now() - nw.createAt > CREATE_WAIT_MS) { nw.createAt = 0; nw.created = false; nw.createError = "Not created, see the device log"; }
+      var name = $("nw-name").value.trim();
+      var tooLong = name.length > 0 && !nwNameValid(name);
+      $("nw-create-btn").disabled = !!nw.createAt || !nwNameValid(name);
+      $("nw-create-btn").textContent = nw.createAt ? "Creating…" : "Create";
+      nwMsg("nw-create-msg", tooLong ? "The name is longer than 16 bytes" : nw.createError, true);
+
+      $("nw-forget").disabled = nw.forgetSent;
+      $("nw-forget").textContent = nw.forgetSent ? "Leaving the network…" : "Forget network";
+      nwMsg("nw-forget-msg", nw.forgetError, true);
+    }
+    function nwScan() {
+      nw.scanSent = true; nw.scanFailed = false; nwDraw();
+      nwPost({ thread_scan: null })
+        // The command waits in a queue: an immediate /tele would still show the previous result
+        .then(function () { return new Promise(function (done) { setTimeout(done, 1000); }); })
+        .then(loadTele, function () { nw.scanFailed = true; })
+        .then(function () { nw.scanSent = false; nwDraw(); });
+    }
+    function nwCreate(e) {
+      e.preventDefault();
+      var name = $("nw-name").value.trim();
+      if (nw.createAt || !nwNameValid(name)) return;
+      nw.createAt = Date.now(); nw.created = true; nw.createError = ""; nwDraw();
+      nwPost({ thread_create: { name: name, channel: +$("nw-channel").value } })
+        .catch(function () { nw.createAt = 0; nw.created = false; nw.createError = "Request failed"; nwDraw(); });
+    }
+    function nwAskForget() {
+      var th = (state.tele || {}).thread || {};
+      var br = th.omr != null || th.devices != null;
+      $("nw-dlg-title").textContent = 'Forget "' + (th.network || "network") + '"?';
+      $("nw-dlg-text").textContent = "This device leaves the network, erases its dataset and restarts. To come back it has to join through a commissioner." +
+        (br ? "" : " A page reached over Thread stops responding.");
+      $("nw-dlg").showModal();
+    }
+    function nwForget() {
+      $("nw-dlg").close();
+      nw.forgetSent = true; nw.forgetError = ""; nwDraw();
+      nwPost({ thread_forget: null })
+        .catch(function () { nw.forgetSent = false; nw.forgetError = "Request failed"; nwDraw(); });
+    }
+    // The page is served over plain HTTP, where the clipboard API is not there
+    function nwCopy() {
+      var sel = window.getSelection(), range = document.createRange();
+      range.selectNodeContents($("nw-pskd")); sel.removeAllRanges(); sel.addRange(range);
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      if (!ok) return; // stays selected, to be copied by hand
+      sel.removeAllRanges();
+      $("nw-copy").textContent = "Copied";
+      setTimeout(function () { $("nw-copy").textContent = "Copy"; }, 1500);
+    }
+    function nwApply(th) {
+      var member = th.network != null;
+      // One scan section for both views
+      var home = $(member ? "nw-body-scan" : "nw-join-scan"), cell = $("nw-scan-cell");
+      if (cell.parentNode !== home) home.appendChild(cell);
+      if (member) { nw.createAt = 0; nw.createError = ""; }
+      else {
+        nw.forgetSent = false; nw.forgetError = "";
+        if ($("nw-dlg").open) $("nw-dlg").close();
+      }
+      nwDraw();
+    }
+    function nwInit() {
+      var sel = $("nw-channel");
+      for (var ch = 11; ch <= 26; ch++) sel.add(new Option(ch, ch, ch === 15, ch === 15));
+      $("nw-name").addEventListener("input", function () { nw.createError = ""; nwDraw(); });
+      $("nw-create").addEventListener("submit", nwCreate);
+      $("nw-copy").addEventListener("click", nwCopy);
+      $("nw-scan").addEventListener("click", nwScan);
+      $("nw-forget").addEventListener("click", nwAskForget);
+      $("nw-dlg-cancel").addEventListener("click", function () { $("nw-dlg").close(); });
+      $("nw-dlg-ok").addEventListener("click", nwForget);
     }
 
     // ---- theme ----
@@ -461,9 +709,25 @@
 
       var loaded = !!state.tele;
       $("th-none").hidden = !loaded || !!th;
-      $("th-body").hidden = !th;
+      // Without a network the tele has no network name
+      var member = !!th && th.network != null;
+      // A network the page has just seen appear, not attached to yet. A page opened later shows the
+      // full view, so a device that never attaches can still be made to forget the network
+      var unattached = member && (th.role === "detached" || th.role === "disabled");
+      if (th) nw.fromJoin = !member || (nw.fromJoin && unattached);
+      var joining = unattached && nw.fromJoin;
+      $("th-join").hidden = !th || member;
+      $("th-joining").hidden = !joining;
+      $("th-body").hidden = !member || joining;
+      document.querySelector(".wrap").classList.toggle("narrow", !!th && (!member || joining));
       $("footer").textContent = "© 2025–" + new Date().getFullYear() + " Cikon IoT Solutions";
       if (!th) return;
+      // The joiner uses the device id as its PSKd
+      $("nw-pskd").textContent = val(t.id);
+      $("nw-joining-title").textContent = nw.created ? "Starting the network…" : "Joining the network…";
+      if (member && !unattached) nw.created = false;
+      nwApply(th);
+      if (!member || joining) return;
 
       // network
       $("th-network").textContent = val(th.network);
@@ -525,6 +789,7 @@
       } catch (e) {}
       themeIcon();
       cmInit();
+      nwInit();
       $("btn-theme").addEventListener("click", toggleTheme);
       render();
       pollLoop();

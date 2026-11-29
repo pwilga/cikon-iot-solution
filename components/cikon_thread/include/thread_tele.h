@@ -15,7 +15,9 @@ void thread_tele_refresh(void);
  * Adds the object @p tele_id with the role, network name, channel, TX power, PAN IDs, partition ID,
  * EUI-64 and the addresses with their types. The border agent ID, OMR prefix and the devices
  * registered on the SRP server come only with a build that has them, the commissioner state only
- * with one that has the commissioner. Adds nothing before the first thread_tele_refresh().
+ * with one that has the commissioner. Adds nothing before the first thread_tele_refresh(). On a
+ * device without a network (no dataset) the object holds the result of the last scan and nothing
+ * else.
  *
  * With THREAD_TELE_COUNTERS on, the health of the link and of the stack is in the objects `mac`
  * (frames sent and received, retries and failed channel checks), `mle` (role and parent changes),

@@ -13,9 +13,9 @@
 #include "esp_stdio.h"
 #include "linenoise/linenoise.h"
 
+#include "cJSON.h"
 #include "cmnd.h"
 #include "config_manager.h"
-#include "json_parser.h"
 
 #define TAG "cikon:debug:console"
 

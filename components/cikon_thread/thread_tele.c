@@ -10,6 +10,7 @@
 #include "esp_openthread_lock.h"
 #include "openthread/border_agent.h"
 #include "openthread/border_routing.h" // IWYU pragma: keep
+#include "openthread/dataset.h"
 #include "openthread/ip6.h"
 #include "openthread/link.h"
 #include "openthread/message.h" // IWYU pragma: keep
@@ -30,6 +31,7 @@
 // OpenThread lock
 static struct {
     otDeviceRole role;
+    bool has_dataset; // without one the device has no network
     char network[OT_NETWORK_NAME_MAX_SIZE + 1];
     uint8_t channel;
     int8_t tx_power; // read once: asking the RCP goes over UART, and nothing changes it later
@@ -162,6 +164,9 @@ void thread_tele_refresh(void) {
     }
 
     otInstance *instance = esp_openthread_get_instance();
+
+    otOperationalDatasetTlvs dataset;
+    s_data.has_dataset = otDatasetGetActiveTlvs(instance, &dataset) == OT_ERROR_NONE;
 
     s_data.role = otThreadGetDeviceRole(instance);
     strlcpy(s_data.network, otThreadGetNetworkName(instance), sizeof(s_data.network));
@@ -331,6 +336,12 @@ static const char *thread_tele_srp_state(otSrpServerState state) {
 #endif // CONFIG_THREAD_TELE_COUNTERS
 
 void thread_tele_appender(const char *tele_id, cJSON *json_root) {
+    // No network: only the result of the last scan
+    if (s_data_valid && !s_data.has_dataset) {
+        thread_scan_tele(cJSON_AddObjectToObject(json_root, tele_id));
+        return;
+    }
+
     if (s_data_mutex == NULL || xSemaphoreTake(s_data_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
         return;
     }
