@@ -1,10 +1,12 @@
 #include "thread_border_router_adapter.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
 #include "freertos/task.h"
 
+#include "esp_coexist.h" // IWYU pragma: keep
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -20,9 +22,14 @@
 #include "lwip/tcpip.h"
 #include "openthread/border_routing.h"
 #include "openthread/error.h"
+#include "openthread/netdata.h"
+#include "openthread/srp_server.h"
 #include "openthread/thread.h"
 
 #include "bits_helper.h"
+#include "cmnd.h"
+#include "config_manager.h"
+#include "json_parser.h"
 #include "platform_services.h"
 #include "supervisor.h"
 #include "tele.h"
@@ -46,6 +53,14 @@ static bool s_ot_started = false;
 
 static const esp_openthread_config_t s_ot_config = THREAD_DEFAULT_OT_CONFIG();
 
+// thread_br_pref <low|med|high>: saves the setting, the next start applies it
+static void thread_border_router_adapter_pref_handler(const char *args_json_str) {
+    char pref[5] = "";
+    json_str_as_string_buf(args_json_str, pref, sizeof(pref));
+    config_set_thread_br_pref(pref);
+    esp_safe_restart();
+}
+
 static esp_err_t thread_border_router_adapter_init(void) {
     if (initialized) {
         return ESP_ERR_INVALID_STATE;
@@ -60,8 +75,16 @@ static esp_err_t thread_border_router_adapter_init(void) {
     }
     s_ot_started = true;
 
+#if CONFIG_ESP_COEX_SW_COEXIST_ENABLE && CONFIG_OPENTHREAD_RADIO_NATIVE
+    // Wi-Fi and the chip's own 802.15.4 radio share one RF path
+    ESP_ERROR_CHECK(esp_coex_wifi_i154_enable());
+#endif
+
     // Thread starts without waiting for the backbone, border routing joins later
     thread_network_start(get_device_info()->id);
+
+    cmnd_register("thread_br_pref", "Border router preference (low/med/high), restarts",
+                  thread_border_router_adapter_pref_handler);
 
     ESP_LOGI(TAG, "OpenThread stack started, waiting for backbone IP");
     return ESP_OK;
@@ -109,12 +132,38 @@ static void on_thread_role_changed(void *arg, esp_event_base_t base, int32_t id,
     }
 }
 
+// Called with the OpenThread lock held, after the border router's own init
+static void thread_border_router_adapter_configure(void) {
+    otInstance *instance = esp_openthread_get_instance();
+
+    // The SRP server follows border routing: off while the backbone is down, so Thread devices
+    // register with another border router
+    otSrpServerSetAutoEnableMode(instance, true);
+
+    // thread_br_pref: "low", "med" (default) or "high". Hosts and Thread devices pick the router
+    // with the higher preference. For "med" nothing is set and OpenThread chooses it itself
+    const char *pref = config_get()->thread_br_pref;
+    otRoutePreference preference;
+    if (strcmp(pref, "low") == 0) {
+        preference = OT_ROUTE_PREFERENCE_LOW;
+    } else if (strcmp(pref, "high") == 0) {
+        preference = OT_ROUTE_PREFERENCE_HIGH;
+    } else {
+        return;
+    }
+    otBorderRoutingSetRouteInfoOptionPreference(instance, preference);
+    otBorderRoutingSetRoutePreference(instance, preference);
+}
+
 static void border_router_start_task(void *arg) {
 
     esp_openthread_lock_acquire(portMAX_DELAY);
 
     esp_openthread_set_backbone_netif(s_backbone_netif);
     esp_err_t err = esp_openthread_border_router_init();
+    if (err == ESP_OK) {
+        thread_border_router_adapter_configure();
+    }
     esp_openthread_lock_release();
 
     if (err != ESP_OK) {

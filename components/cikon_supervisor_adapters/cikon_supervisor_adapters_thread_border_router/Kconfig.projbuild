@@ -30,9 +30,10 @@ config OPENTHREAD_SRP_CLIENT
     bool
     default n if ENABLE_SUPERVISOR_THREAD_BORDER_ROUTER
 
-# Radio on a separate chip (RCP) over UART; a BR on its own 802.15.4 radio sets RADIO_NATIVE
+# A chip without its own 802.15.4 radio uses a separate one (RCP) over UART; a chip with one keeps
+# IDF's default, the native radio
 choice OPENTHREAD_RADIO_TYPE
-    default OPENTHREAD_RADIO_SPINEL_UART if ENABLE_SUPERVISOR_THREAD_BORDER_ROUTER
+    default OPENTHREAD_RADIO_SPINEL_UART if ENABLE_SUPERVISOR_THREAD_BORDER_ROUTER && !SOC_IEEE802154_SUPPORTED
 endchoice
 
 # Routing between Thread and the backbone - implemented by OpenThread's BR library

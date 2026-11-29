@@ -99,7 +99,7 @@ static void thread_commissioner_joiner_cb(otCommissionerJoinerEvent event, const
 
     // The window ran out: stopping from the supervisor, not from inside this callback
     if (event == OT_COMMISSIONER_JOINER_REMOVED) {
-        cmnd_submit("commissioner", "false");
+        cmnd_submit("thread_commissioner", "false");
     }
 }
 

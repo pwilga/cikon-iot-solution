@@ -105,7 +105,7 @@ bool thread_nat64_address(const char *ipv4, char *buf, size_t buflen) {
 
 const command_entry_t thread_commands[] = {
 #if CONFIG_OPENTHREAD_COMMISSIONER
-    {"commissioner", "Let joiners that know the PSKd join the Thread network (on/off)",
+    {"thread_commissioner", "Let joiners that know the PSKd join the Thread network (on/off)",
      thread_commissioner_handler},
 #endif
     {"thread_scan", "Scan for Thread networks in range, the result goes to the tele",

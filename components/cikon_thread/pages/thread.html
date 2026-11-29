@@ -431,9 +431,9 @@
       var v = $("cm-pskd").value;
       if (cm.pending || cm.wait || !CM_RE.test(v)) return;
       var secs = cm.minutes * 60;
-      cmPost({ commissioner: { pskd: v, timeout: secs } }, "on", function () { cm.pskd = v; cm.total = secs; });
+      cmPost({ thread_commissioner: { pskd: v, timeout: secs } }, "on", function () { cm.pskd = v; cm.total = secs; });
     }
-    function cmStop() { if (!cm.pending && !cm.wait) cmPost({ commissioner: "off" }, "off", function () {}); }
+    function cmStop() { if (!cm.pending && !cm.wait) cmPost({ thread_commissioner: "off" }, "off", function () {}); }
     function cmGenerate() {
       var a = new Uint8Array(8); crypto.getRandomValues(a); // 32-symbol alphabet: & 31 is unbiased
       var s = ""; for (var i = 0; i < a.length; i++) s += CM_ALPHA.charAt(a[i] & 31);
