@@ -1,0 +1,26 @@
+name: cikon_supervisor_adapters_lvgl
+version: "1.0.0"
+description: "Supervisor LVGL adapter - the screen from cikon_display with LVGL on it"
+license: MIT
+url: https://github.com/pwilga/cikon-iot-solution
+maintainers:
+  - "Piotr Wilga <pwilga@gmail.com>"
+
+dependencies:
+  idf: ">=6.1"
+  cikon_supervisor:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_supervisor
+  cikon_display:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_display
+  # Local components are all looked at, also in builds without this adapter: the matches keep
+  # LVGL from being downloaded there
+  lvgl/lvgl:
+    version: "==9.6.0"
+    matches:
+      - if: "$CONFIG{ENABLE_SUPERVISOR_LVGL} == True"
+  espressif/esp_lvgl_adapter:
+    version: "==0.7.1"
+    matches:
+      - if: "$CONFIG{ENABLE_SUPERVISOR_LVGL} == True"

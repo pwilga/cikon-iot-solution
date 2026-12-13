@@ -1,0 +1,10 @@
+name: cikon_display
+version: "1.0.0"
+description: "Display panel set up from a per-profile display.yaml (parallel RGB panels)"
+license: MIT
+url: https://github.com/pwilga/cikon-iot-solution
+maintainers:
+  - "Piotr Wilga <pwilga@gmail.com>"
+
+dependencies:
+  idf: ">=6.1"

@@ -1,6 +1,6 @@
 CompileFlags:
   Remove:
-    - -mlongcalls
+    - -m*
     - -fno-shrink-wrap
     - -fstrict-volatile-bitfields
     - -fno-tree-switch-conversion

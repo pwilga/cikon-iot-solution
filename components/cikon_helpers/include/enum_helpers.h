@@ -113,6 +113,8 @@ static inline const char *esp_chip_model_to_string(esp_chip_model_t model) {
         return "esp32h21";
     case CHIP_ESP32H4:
         return "esp32h4";
+    case CHIP_ESP32S31:
+        return "esp32s31";
     case CHIP_POSIX_LINUX:
         return "posix_linux";
     default:
