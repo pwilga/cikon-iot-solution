@@ -9,8 +9,9 @@ extern "C" {
 /**
  * @brief LVGL adapter for supervisor
  *
- * The screen from the profile's display.yaml with LVGL on it. Shows LVGL's widgets demo when the
- * profile enables it, and turns the light named by backlight: on once the first frame is drawn.
+ * The screen from the profile's display.yaml with LVGL on it, and the touch panel Kconfig
+ * selects. Shows the LVGL demo the profile enables, and turns the light named by backlight: on
+ * once the first frame is drawn.
  */
 extern supervisor_platform_adapter_t lvgl_adapter;
 

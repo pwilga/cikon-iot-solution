@@ -1,0 +1,23 @@
+menu "Cikon IoT Touch Configuration"
+
+    choice TOUCH_HARDWARE
+        prompt "Touch panel"
+        default TOUCH_NONE
+
+        config TOUCH_NONE
+            bool "None"
+
+        config TOUCH_GT911
+            bool "GT911 (I2C)"
+
+    endchoice
+
+    config TOUCH_I2C_BUS
+        int "I2C bus of the touch controller"
+        depends on !TOUCH_NONE
+        range 0 1
+        default 0
+        help
+            The pins of the bus are set in Cikon IoT I2C Configuration.
+
+endmenu

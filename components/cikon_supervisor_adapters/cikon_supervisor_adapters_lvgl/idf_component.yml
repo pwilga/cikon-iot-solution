@@ -14,6 +14,9 @@ dependencies:
   cikon_display:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_display
+  cikon_touch:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_touch
   # Local components are all looked at, also in builds without this adapter: the matches keep
   # LVGL from being downloaded there
   lvgl/lvgl:

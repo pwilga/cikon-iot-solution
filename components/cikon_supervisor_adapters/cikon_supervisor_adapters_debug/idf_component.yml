@@ -20,4 +20,7 @@ dependencies:
   cikon_helpers:
     git: https://github.com/pwilga/cikon-iot-solution.git
     path: components/cikon_helpers
+  cikon_i2c:
+    git: https://github.com/pwilga/cikon-iot-solution.git
+    path: components/cikon_i2c
 

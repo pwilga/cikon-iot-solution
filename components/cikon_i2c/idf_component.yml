@@ -1,0 +1,10 @@
+name: cikon_i2c
+version: "1.0.0"
+description: "The I2C buses of a device, each shared by everything connected to it"
+license: MIT
+url: https://github.com/pwilga/cikon-iot-solution
+maintainers:
+  - Piotr Wilga
+
+dependencies:
+  idf: ">=6.0"

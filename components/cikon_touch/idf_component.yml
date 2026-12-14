@@ -1,0 +1,24 @@
+name: cikon_touch
+version: "1.0.0"
+description: "The touch panel of a device, selected in Kconfig (GT911)"
+license: MIT
+url: https://github.com/pwilga/cikon-iot-solution
+maintainers:
+  - Piotr Wilga
+
+dependencies:
+  idf: ">=6.1"
+  cikon_i2c:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_i2c
+  # Local components are all looked at, also in builds without a touch panel: the matches keep
+  # the drivers from being downloaded there
+  espressif/esp_lcd_touch:
+    version: "^1.2.0"
+    require: public  # touch.h hands out an esp_lcd_touch_handle_t
+    matches:
+      - if: "$CONFIG{TOUCH_GT911} == True"
+  espressif/esp_lcd_touch_gt911:
+    version: "^1.2.2"
+    matches:
+      - if: "$CONFIG{TOUCH_GT911} == True"

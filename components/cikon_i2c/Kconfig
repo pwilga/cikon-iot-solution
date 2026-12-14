@@ -1,0 +1,23 @@
+menu "Cikon IoT I2C Configuration"
+
+config I2C0_SDA_GPIO
+    int "Bus 0 SDA GPIO"
+    default -1
+    help
+        -1 means the device does not have this bus.
+
+config I2C0_SCL_GPIO
+    int "Bus 0 SCL GPIO"
+    default -1
+
+config I2C1_SDA_GPIO
+    int "Bus 1 SDA GPIO"
+    default -1
+    help
+        -1 means the device does not have this bus.
+
+config I2C1_SCL_GPIO
+    int "Bus 1 SCL GPIO"
+    default -1
+
+endmenu

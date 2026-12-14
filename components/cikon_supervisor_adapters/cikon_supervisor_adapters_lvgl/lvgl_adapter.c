@@ -4,11 +4,11 @@
 #include "cmnd.h"
 #include "display.h"
 #include "esp_lv_adapter.h"
+#include "lv_demos.h" // IWYU pragma: keep
 #include "lvgl.h"
 #include "lvgl_adapter.h"
-
-#if CONFIG_LV_USE_DEMO_WIDGETS
-#include "lv_demos.h"
+#ifndef CONFIG_TOUCH_NONE
+#include "touch.h"
 #endif
 
 #define TAG "cikon:adapter:lvgl"
@@ -16,14 +16,19 @@
 static lv_display_t *lvgl_display = NULL;
 static bool first_frame_done = false;
 
-#if CONFIG_LV_USE_DEMO_WIDGETS
-// Runs in the LVGL task. The slideshow moves the demo without touch.
+// Runs in the LVGL task
 static void lvgl_adapter_start_demo(void *arg) {
     (void)arg;
+#if CONFIG_LV_USE_DEMO_BENCHMARK // turns the widgets demo on too, so it is checked first
+    lv_demo_benchmark();
+#elif CONFIG_LV_USE_DEMO_MUSIC
+    lv_demo_music();
+#elif CONFIG_LV_USE_DEMO_STRESS
+    lv_demo_stress();
+#elif CONFIG_LV_USE_DEMO_WIDGETS
     lv_demo_widgets();
-    lv_demo_widgets_start_slideshow();
+#endif
 }
-#endif // CONFIG_LV_USE_DEMO_WIDGETS
 
 // The backlight goes on once there is a frame, so the screen does not light up with nothing on it
 static void lvgl_adapter_on_first_frame(lv_event_t *event) {
@@ -37,6 +42,25 @@ static void lvgl_adapter_on_first_frame(lv_event_t *event) {
     if (backlight) {
         cmnd_submit(backlight, "{\"on\":true}");
     }
+}
+
+// The screen works without touch, so a failure is only logged
+static void lvgl_adapter_init_touch(const display_info_t *info) {
+#ifndef CONFIG_TOUCH_NONE
+    if (touch_init(info->width, info->height) != ESP_OK) {
+        ESP_LOGE(TAG, "Touch init failed");
+        return;
+    }
+
+    esp_lv_adapter_touch_config_t touch_config =
+        ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(lvgl_display, touch_get_handle());
+    if (!esp_lv_adapter_register_touch(&touch_config)) {
+        ESP_LOGE(TAG, "Touch registration failed");
+        touch_shutdown();
+    }
+#else
+    (void)info;
+#endif
 }
 
 static esp_err_t lvgl_adapter_init(void) {
@@ -70,9 +94,8 @@ static esp_err_t lvgl_adapter_init(void) {
 
     first_frame_done = false;
     lv_display_add_event_cb(lvgl_display, lvgl_adapter_on_first_frame, LV_EVENT_RENDER_READY, NULL);
-#if CONFIG_LV_USE_DEMO_WIDGETS
     lv_async_call(lvgl_adapter_start_demo, NULL);
-#endif
+    lvgl_adapter_init_touch(info);
 
     ESP_GOTO_ON_ERROR(esp_lv_adapter_start(), fail_lvgl, TAG, "LVGL task start failed");
     return ESP_OK;
@@ -80,6 +103,9 @@ static esp_err_t lvgl_adapter_init(void) {
 fail_lvgl:
     esp_lv_adapter_deinit();
     lvgl_display = NULL;
+#ifndef CONFIG_TOUCH_NONE
+    touch_shutdown();
+#endif
 fail_display:
     display_shutdown();
     return ret;
@@ -92,6 +118,9 @@ static esp_err_t lvgl_adapter_shutdown(void) {
 
     ESP_RETURN_ON_ERROR(esp_lv_adapter_deinit(), TAG, "LVGL deinit failed");
     lvgl_display = NULL;
+#ifndef CONFIG_TOUCH_NONE
+    touch_shutdown(); // LVGL is done with it, the deinit above unregistered it
+#endif
     return display_shutdown();
 }
 

@@ -19,6 +19,7 @@
 #include "debug_adapter.h"
 #include "debug_console.h" // IWYU pragma: keep
 #include "enum_helpers.h"
+#include "i2c.h" // IWYU pragma: keep
 #include "metadata.h"
 #include "platform_services.h"
 #include "supervisor.h"
@@ -316,11 +317,35 @@ static void cmnd_debug_coredump_export(const char *args_json_str) {
     coredump_export_to_littlefs();
 }
 
+#if CONFIG_I2C0_SDA_GPIO >= 0 || CONFIG_I2C1_SDA_GPIO >= 0
+static void cmnd_debug_i2c_scan(const char *args_json_str) {
+    (void)args_json_str;
+
+    for (uint8_t bus = 0; bus < I2C_BUS_COUNT; bus++) {
+        i2c_master_bus_handle_t handle;
+        if (i2c_get_bus(bus, &handle) != ESP_OK) {
+            continue; // this device does not have it, or it failed and said so
+        }
+
+        uint8_t addresses[16];
+        size_t found = i2c_scan(bus, addresses, sizeof(addresses));
+
+        ESP_LOGI(TAG, "I2C bus %u, devices found: %u", bus, (unsigned)found);
+        for (size_t i = 0; i < found && i < sizeof(addresses); i++) {
+            ESP_LOGI(TAG, "  0x%02x", addresses[i]);
+        }
+    }
+}
+#endif
+
 static const command_entry_t debug_commands[] = {
     {"crash", "Crash the system (for testing)", cmnd_debug_crash},
     {"coredump", "Check if core dump exists in flash", cmnd_debug_coredump},
     {"coredump_erase", "Erase core dump partition", cmnd_debug_coredump_erase},
     {"coredump_export", "Export coredump partition to littlefs", cmnd_debug_coredump_export},
+#if CONFIG_I2C0_SDA_GPIO >= 0 || CONFIG_I2C1_SDA_GPIO >= 0
+    {"i2c_scan", "List the devices on the I2C buses", cmnd_debug_i2c_scan},
+#endif
     {NULL, NULL, NULL}};
 
 static const tele_entry_t debug_telemetry[] = {{"debug_sensor_temp", tele_debug_sensor_temp},
