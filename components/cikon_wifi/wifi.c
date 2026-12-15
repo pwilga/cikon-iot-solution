@@ -57,6 +57,9 @@ static void wifi_sta_reconnect(void *arg) {
                 sizeof(sta_config.sta.password) - 1);
 
         sta_config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+        // A mesh has several APs under one name: take the strongest one, not the first found
+        sta_config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+        sta_config.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
 
         if (esp_wifi_set_config(WIFI_IF_STA, &sta_config) != ESP_OK) {
             esp_timer_start_once(sta_reconnect_timer,
@@ -432,6 +435,9 @@ esp_err_t wifi_start(const wifi_credentials_t *creds) {
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG_STA, "set_mode(STA) failed");
 
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG_STA, "start failed");
+
+    // Power save is on by default and delays replies: turning it off gives a better connection
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_ps(WIFI_PS_NONE));
 
     if (wifi_creds.sta_ssid && strlen(wifi_creds.sta_ssid) > 0) {
         return wifi_sta_connect(wifi_creds.sta_ssid, wifi_creds.sta_password);

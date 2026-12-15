@@ -457,9 +457,11 @@ void mqtt_shutdown() {
     if (mqtt_client == NULL)
         return;
 
+    ESP_ERROR_CHECK(esp_mqtt_client_stop(mqtt_client));
+
+    // Only now: the client can connect while it is stopping, and that starts the tasks again
     shutdown_mqtt_tasks();
 
-    ESP_ERROR_CHECK(esp_mqtt_client_stop(mqtt_client));
     ESP_ERROR_CHECK(esp_mqtt_client_destroy(mqtt_client));
     mqtt_client = NULL;
 
