@@ -9,6 +9,9 @@
 #include "lv_demos.h" // IWYU pragma: keep
 #include "lvgl.h"
 #include "lvgl_adapter.h"
+#if CONFIG_ENABLE_SUPERVISOR_NETWORK
+#include "network_adapter.h"
+#endif
 #include "ui.h"
 #ifndef CONFIG_TOUCH_NONE
 #include "touch.h"
@@ -40,9 +43,6 @@ static void lvgl_adapter_show_weather(void) {
     lvgl_adapter_utc_offset = weather.utc_offset;
 
     const ui_subjects_t *s = lvgl_adapter_subjects;
-    if (weather.city[0]) {
-        lv_subject_set_string(s->city, weather.city);
-    }
     lv_subject_set_string(s->weather_text, weather.text ? weather.text : "");
     // Both enums go from the mildest to the worst in the same order
     lv_subject_set_int(s->weather_kind, (int32_t)weather.kind);
@@ -89,6 +89,27 @@ static void lvgl_adapter_show_time(void) {
     lv_subject_set_int(s->month, local.tm_mon + 1);
 }
 
+#if CONFIG_ENABLE_SUPERVISOR_NETWORK
+static void lvgl_adapter_show_networks(void) {
+    network_adapter_links_t links;
+    network_adapter_get_links(&links);
+
+    const ui_subjects_t *s = lvgl_adapter_subjects;
+    int32_t net = 0;
+    if (links.active_links & ACTIVE_LINK_WIFI) {
+        net |= UI_NET_WIFI;
+        lv_subject_set_int(s->wifi_rssi, links.wifi_rssi);
+    }
+    if (links.active_links & ACTIVE_LINK_ETHERNET) {
+        net |= UI_NET_ETHERNET;
+    }
+    if (links.active_links & ACTIVE_LINK_THREAD) {
+        net |= UI_NET_THREAD;
+    }
+    lv_subject_set_int(s->net, net);
+}
+#endif
+
 // The screen pulls what it shows, in the LVGL task
 static void lvgl_adapter_tick(lv_timer_t *timer) {
     (void)timer;
@@ -99,6 +120,9 @@ static void lvgl_adapter_tick(lv_timer_t *timer) {
     lvgl_adapter_show_weather();
 #endif
     lvgl_adapter_show_time();
+#if CONFIG_ENABLE_SUPERVISOR_NETWORK
+    lvgl_adapter_show_networks();
+#endif
 }
 
 // Runs in the LVGL task

@@ -4,14 +4,16 @@
     python3 tools/ui_icons/make_icons.py [out.c]
 
 Needs Pillow. The result is components/cikon_ui/assets/ui_icons.c, committed, so the build does
-not need Python. The three link icons repeat the shapes of the web dashboard (16 unit grid, scaled
-by 4).
+not need Python. The Ethernet icon repeats the shape of the web dashboard (16 unit grid, scaled
+by 4). The Thread icon is the Thread mark, drawn to the measures of
+https://brands.home-assistant.io/thread/icon@2x.png. THREAD and its mark are trademarks of the
+Thread Group.
 """
 import math
 import pathlib
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 GRID = 64  # the drawings are made on a 64 unit grid
 SS = 8  # supersampling, the downscale gives the smooth edges
@@ -91,13 +93,27 @@ def strip(size):
     return img
 
 
-def wifi(size):
-    img, u = canvas(size), unit(size)
-    d = ImageDraw.Draw(img)
-    arc_round(d, u, 32, 49.2, 36, 226, 314, 6)
-    arc_round(d, u, 32, 49.2, 21.2, 226, 314, 6)
-    dot(d, u, 32, 46, 4)
-    return img
+# A band centered on its radius, with round ends on that same radius
+def arc_band(draw, u, cx, cy, radius, a0, a1, width):
+    outer = radius + width / 2
+    draw.arc([(cx - outer) * u, (cy - outer) * u, (cx + outer) * u, (cy + outer) * u], a0, a1,
+             fill=255, width=round(width * u))
+    for angle in (a0, a1):
+        dot(draw, u, cx + radius * math.cos(math.radians(angle)),
+            cy + radius * math.sin(math.radians(angle)), width / 2)
+
+
+# The dot and as many arcs as the signal allows, level 4 is the full icon
+def wifi(level):
+    def draw(size):
+        img, u = canvas(size), unit(size)
+        d = ImageDraw.Draw(img)
+        dot(d, u, 32, 49, 5.5)
+        for i, radius in enumerate((14, 26, 38)):
+            if i + 2 <= level:
+                arc_band(d, u, 32, 50, radius, 225, 315, 7.5)
+        return img
+    return draw
 
 
 def ethernet(size):
@@ -110,17 +126,27 @@ def ethernet(size):
     return img
 
 
+# The circle of the mark is solid and the T in it cut out, so the skin colors the circle. The
+# measures are those of the 512 px mark, scaled to the 64 unit grid.
 def thread(size):
     img, u = canvas(size), unit(size)
-    d = ImageDraw.Draw(img)
-    for x, y in ((32, 12), (13.6, 48), (50.4, 48)):
-        r = 6.4 + 3
-        d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], outline=255,
-                  width=round(6 * u))
-    line(d, u, 32, 18.4, 16, 42.4, 6)
-    line(d, u, 32, 18.4, 48, 42.4, 6)
-    line(d, u, 20, 48, 44, 48, 6)
-    return img
+    ImageDraw.Draw(img).ellipse([2 * u, 2 * u, 62 * u, 62 * u], fill=255)
+    cut = Image.new("L", img.size, 0)
+    d = ImageDraw.Draw(cut)
+    s, w = 1 / 8, 52 / 8
+
+    def band(cx, cy, radius, a0, a1):
+        outer = radius + w / 2
+        d.arc([(cx - outer) * u, (cy - outer) * u, (cx + outer) * u, (cy + outer) * u], a0, a1,
+              fill=255, width=round(w * u))
+
+    band(173 * s, 297 * s, 68 * s, 90, 270)  # the hook on the left, up round to the bar
+    d.rectangle([173 * s * u, (229 * s - w / 2) * u, 331.5 * s * u, (229 * s + w / 2) * u],
+                fill=255)  # the bar
+    band(331.5 * s, 176.5 * s, 52.5 * s, 170, 460)  # the loop, over the top into the stem
+    d.rectangle([(278.5 * s - w / 2) * u, 176.5 * s * u, (278.5 * s + w / 2) * u, 64 * u],
+                fill=255)  # the stem, down through the circle's edge
+    return ImageChops.subtract(img, cut)
 
 
 def sun_rays(draw, u, cx, cy, inner, outer, width):
@@ -263,7 +289,10 @@ ICONS = [
     ("lamp", lamp, TILE_SIZE),
     ("ceiling", ceiling, TILE_SIZE),
     ("strip", strip, TILE_SIZE),
-    ("wifi", wifi, LINK_SIZE),
+    ("wifi_1", wifi(1), LINK_SIZE),
+    ("wifi_2", wifi(2), LINK_SIZE),
+    ("wifi_3", wifi(3), LINK_SIZE),
+    ("wifi_4", wifi(4), LINK_SIZE),
     ("ethernet", ethernet, LINK_SIZE),
     ("thread", thread, LINK_SIZE),
     # The forecast icons are layers: the one behind (sun, rain, snow) and the cloud over it

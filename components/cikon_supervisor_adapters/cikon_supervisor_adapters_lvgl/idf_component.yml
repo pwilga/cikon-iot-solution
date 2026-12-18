@@ -20,6 +20,12 @@ dependencies:
   cikon_ui:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_ui
+  # The links that are up, for the icons of the screen
+  cikon_supervisor_adapters_network:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_supervisor_adapters/cikon_supervisor_adapters_network
+    matches:
+      - if: "$CONFIG{ENABLE_SUPERVISOR_NETWORK} == True"
   cikon_supervisor_adapters_weather:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_supervisor_adapters/cikon_supervisor_adapters_weather

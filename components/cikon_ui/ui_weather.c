@@ -299,8 +299,13 @@ static void ui_weather_forecast_create(lv_obj_t *parent) {
 
         lv_obj_t *temps =
             ui_flex(tile, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, 8);
-        ui_weather_value(ui_label(temps, &ui_style_bold), ui_subjects.forecast_max[i], "%d°");
-        ui_weather_value(ui_label(temps, &ui_style_muted), ui_subjects.forecast_min[i], "%d°");
+        // The highest warm, the lowest cool
+        lv_obj_t *max = ui_label(temps, &ui_style_bold);
+        lv_obj_set_style_text_color(max, lv_color_hex(ui_skin->day_max), 0);
+        ui_weather_value(max, ui_subjects.forecast_max[i], "%d°");
+        lv_obj_t *min = ui_label(temps, &ui_style_muted);
+        lv_obj_set_style_text_color(min, lv_color_hex(ui_skin->day_min), 0);
+        ui_weather_value(min, ui_subjects.forecast_min[i], "%d°");
     }
 }
 

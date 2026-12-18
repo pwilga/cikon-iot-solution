@@ -20,9 +20,7 @@ static void simulator_mock_samples(const ui_subjects_t *subjects) {
         {UI_WEATHER_PARTLY, 4, -1}, {UI_WEATHER_CLOUDY, 2, -2}, {UI_WEATHER_SNOW, 0, -4},
         {UI_WEATHER_RAIN, 3, 0},    {UI_WEATHER_CLEAR, 5, -1},
     };
-    lv_subject_set_string(subjects->city, "Warszawa");
     lv_subject_set_int(subjects->net, UI_NET_WIFI | UI_NET_THREAD);
-    lv_subject_set_string(subjects->wifi_ssid, "home-wifi");
     lv_subject_set_int(subjects->wifi_rssi, -58);
     lv_subject_set_string(subjects->weather_text, "Częściowo pochmurno");
     lv_subject_set_int(subjects->weather_kind, UI_WEATHER_PARTLY);

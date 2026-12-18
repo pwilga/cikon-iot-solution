@@ -21,9 +21,12 @@
 // Every color of the screen is here
 typedef struct {
     uint32_t background, card, card_on, text, muted, accent, track;
+    // The border of a button while its device is off
+    uint32_t tile_edge;
+    // A pastel for each button, the forecast's highest and lowest temperatures
+    uint32_t lamp, ceiling, strip, day_max, day_min;
     uint32_t link_wifi, link_ethernet, link_thread;
     uint32_t sun, cloud, rain, snow;
-    uint32_t signal_good, signal_fair, signal_poor;
     // The icons of the weather details, toned down to suit a dark and a light background
     uint32_t wind, humidity, pressure, precipitation, daylight;
     uint32_t air[6]; // by the air quality index, 0 is unknown
@@ -61,7 +64,10 @@ void ui_strip_open_cb(lv_event_t *event);
 extern const lv_image_dsc_t ui_icon_lamp;
 extern const lv_image_dsc_t ui_icon_ceiling;
 extern const lv_image_dsc_t ui_icon_strip;
-extern const lv_image_dsc_t ui_icon_wifi;
+extern const lv_image_dsc_t ui_icon_wifi_1;
+extern const lv_image_dsc_t ui_icon_wifi_2;
+extern const lv_image_dsc_t ui_icon_wifi_3;
+extern const lv_image_dsc_t ui_icon_wifi_4;
 extern const lv_image_dsc_t ui_icon_ethernet;
 extern const lv_image_dsc_t ui_icon_thread;
 // The forecast icons are two layers, the one behind and the cloud over it

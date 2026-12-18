@@ -4,13 +4,19 @@
 #include "ui_internal.h"
 
 static const ui_skin_t ui_skin_dark = {
-    .background = 0x101418,
-    .card = 0x1B222A,
+    .background = 0x0F131B,
+    .card = 0x1C2331,
     .card_on = 0x262B33,
     .text = 0xFFFFFF,
-    .muted = 0x9AA5B1,
+    .muted = 0xA3A9C4,
     .accent = 0xFFB547,
     .track = 0x394554,
+    .tile_edge = 0x1C2331,
+    .lamp = 0xFFB38A,
+    .ceiling = 0x8EDB8E,
+    .strip = 0xB59BFF,
+    .day_max = 0xFFBE96,
+    .day_min = 0x8FC1F0,
     .link_wifi = 0x5F9EA8,
     .link_ethernet = 0x6FAE84,
     .link_thread = 0xA98AD0,
@@ -18,9 +24,6 @@ static const ui_skin_t ui_skin_dark = {
     .cloud = 0xE3E9F0,
     .rain = 0x6BAEE8,
     .snow = 0xBFE0FF,
-    .signal_good = 0x6FAE84,
-    .signal_fair = 0xD9A866,
-    .signal_poor = 0xCF8F86,
     .wind = 0x8AA4BE,
     .humidity = 0x6E9ED6,
     .pressure = 0x9D8BCF,
@@ -32,8 +35,6 @@ static const ui_skin_t ui_skin_dark = {
 const ui_skin_t *ui_skin = &ui_skin_dark;
 
 ui_subjects_t ui_subjects;
-static char ui_city_buf[32];
-static char ui_wifi_ssid_buf[33];
 static char ui_weather_text_buf[40];
 
 lv_style_t ui_style_screen, ui_style_card, ui_style_tile, ui_style_tile_on, ui_style_tile_pressed,
@@ -100,20 +101,19 @@ static void ui_styles_init(void) {
     lv_style_set_radius(&ui_style_card, 22);
     lv_style_set_pad_all(&ui_style_card, 12);
 
-    // A button is a card with a border that lights up when the device is on
+    // A button is a card with a border that lights up in its pastel when the device is on
     lv_style_init(&ui_style_tile);
     lv_style_set_bg_color(&ui_style_tile, lv_color_hex(ui_skin->card));
     lv_style_set_bg_opa(&ui_style_tile, LV_OPA_COVER);
     lv_style_set_radius(&ui_style_tile, 22);
     lv_style_set_border_width(&ui_style_tile, 2);
-    lv_style_set_border_color(&ui_style_tile, lv_color_hex(ui_skin->card));
+    lv_style_set_border_color(&ui_style_tile, lv_color_hex(ui_skin->tile_edge));
     lv_style_set_transform_pivot_x(&ui_style_tile, lv_pct(50));
     lv_style_set_transform_pivot_y(&ui_style_tile, lv_pct(50));
     lv_style_set_transition(&ui_style_tile, &ui_tile_transition);
 
     lv_style_init(&ui_style_tile_on);
     lv_style_set_bg_color(&ui_style_tile_on, lv_color_hex(ui_skin->card_on));
-    lv_style_set_border_color(&ui_style_tile_on, lv_color_hex(ui_skin->accent));
 
     lv_style_init(&ui_style_tile_pressed);
     lv_style_set_transform_scale(&ui_style_tile_pressed, 236);
@@ -176,9 +176,7 @@ static void ui_subjects_init(void) {
     ui_subjects.weekday = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.day = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.month = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.city = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     ui_subjects.net = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.wifi_ssid = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     ui_subjects.wifi_rssi = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_ready = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_kind = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -205,9 +203,6 @@ static void ui_subjects_init(void) {
     ui_subjects.ceiling = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.strip = lv_subject_create(LV_SUBJECT_TYPE_INT);
 
-    lv_subject_set_string_buffer_static(ui_subjects.city, ui_city_buf, NULL, sizeof(ui_city_buf));
-    lv_subject_set_string_buffer_static(ui_subjects.wifi_ssid, ui_wifi_ssid_buf, NULL,
-                                        sizeof(ui_wifi_ssid_buf));
     lv_subject_set_string_buffer_static(ui_subjects.weather_text, ui_weather_text_buf, NULL,
                                         sizeof(ui_weather_text_buf));
 

@@ -39,61 +39,63 @@ static void ui_home_date_update_cb(lv_observer_t *observer, lv_subject_t *subjec
 
 // ---- networks ----
 
-// Icon in the color of the link, then its name, like the web dashboard
-static lv_obj_t *ui_home_net_item(const lv_image_dsc_t *symbol, uint32_t color) {
-    lv_obj_t *item =
-        ui_flex(ui_home_net_box, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 8);
-    lv_obj_t *image = lv_image_create(item);
+// The icon of a link in its color
+static void ui_home_net_item(const lv_image_dsc_t *symbol, uint32_t color) {
+    lv_obj_t *image = lv_image_create(ui_home_net_box);
     lv_image_set_src(image, symbol);
     lv_obj_set_style_image_recolor(image, lv_color_hex(color), 0);
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
-    return item;
 }
 
-// Four bars, the first `level` of them lit in the color of the signal
-static void ui_home_net_bars(lv_obj_t *parent, int level) {
-    static const int32_t heights[] = {8, 13, 18, 22};
-    uint32_t lit = level >= 3 ? ui_skin->signal_good
-                              : (level == 2 ? ui_skin->signal_fair : ui_skin->signal_poor);
-    lv_obj_t *bars = ui_flex(parent, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, 3);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_t *bar = ui_box(bars);
-        lv_obj_set_size(bar, 7, heights[i]);
-        lv_obj_set_style_radius(bar, 2, 0);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(i < level ? lit : ui_skin->track), 0);
+// The whole icon dark, the arcs the signal reaches lit over it
+static void ui_home_net_wifi(int level) {
+    static const lv_image_dsc_t *const levels[] = {&ui_icon_wifi_1, &ui_icon_wifi_2,
+                                                   &ui_icon_wifi_3, &ui_icon_wifi_4};
+    lv_obj_t *icon = ui_box(ui_home_net_box);
+    lv_obj_set_size(icon, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    for (int lit = 0; lit < 2; lit++) {
+        lv_obj_t *image = lv_image_create(icon);
+        lv_image_set_src(image, lit ? levels[level - 1] : &ui_icon_wifi_4);
+        lv_obj_set_style_image_recolor(image,
+                                       lv_color_hex(lit ? ui_skin->link_wifi : ui_skin->track), 0);
+        lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+        lv_obj_align(image, LV_ALIGN_CENTER, 0, 0);
     }
 }
 
 static void ui_home_net_update_cb(lv_observer_t *observer, lv_subject_t *subject) {
     (void)observer;
     (void)subject;
+    // The signal moves by a dB or two all the time, the bar is drawn again only for a new level
+    static int32_t shown_net = -1;
+    static int shown_level = -1;
     int32_t net = lv_subject_get_int(ui_subjects.net);
     int32_t rssi = lv_subject_get_int(ui_subjects.wifi_rssi);
+    int level = rssi >= -55 ? 4 : (rssi >= -67 ? 3 : (rssi >= -78 ? 2 : 1));
+    if (net == shown_net && (!(net & UI_NET_WIFI) || level == shown_level)) {
+        return;
+    }
+    shown_net = net;
+    shown_level = level;
+
     lv_obj_clean(ui_home_net_box);
     if (net == 0) {
         ui_label_text(ui_home_net_box, &ui_style_muted, "Brak sieci");
     }
     if (net & UI_NET_WIFI) {
-        lv_obj_t *item = ui_home_net_item(&ui_icon_wifi, ui_skin->link_wifi);
-        lv_obj_t *ssid = ui_label(item, &ui_style_muted);
-        lv_label_set_text(ssid, lv_subject_get_string(ui_subjects.wifi_ssid));
-        ui_home_net_bars(item, rssi >= -55 ? 4 : (rssi >= -67 ? 3 : (rssi >= -78 ? 2 : 1)));
-        lv_label_set_text_fmt(ui_label(item, &ui_style_bold), "%d dBm", (int)rssi);
+        ui_home_net_wifi(level);
     }
     if (net & UI_NET_ETHERNET) {
-        lv_obj_t *item = ui_home_net_item(&ui_icon_ethernet, ui_skin->link_ethernet);
-        ui_label_text(item, &ui_style_bold, "Ethernet");
+        ui_home_net_item(&ui_icon_ethernet, ui_skin->link_ethernet);
     }
     if (net & UI_NET_THREAD) {
-        lv_obj_t *item = ui_home_net_item(&ui_icon_thread, ui_skin->link_thread);
-        ui_label_text(item, &ui_style_bold, "Thread");
+        ui_home_net_item(&ui_icon_thread, ui_skin->link_thread);
     }
 }
 
 // ---- buttons ----
 
-// The button follows its subject, the symbol is lit when the device is on
+// The button follows its subject, its pastel symbol is dimmed while the device is off
 static void ui_home_tile_sync_cb(lv_observer_t *observer, lv_subject_t *subject) {
     lv_obj_t *tile = lv_observer_get_target_obj(observer);
     bool on = lv_subject_get_int(subject) != 0;
@@ -102,8 +104,7 @@ static void ui_home_tile_sync_cb(lv_observer_t *observer, lv_subject_t *subject)
     } else {
         lv_obj_remove_state(tile, LV_STATE_CHECKED);
     }
-    lv_obj_set_style_image_recolor(lv_obj_get_child(tile, 0),
-                                   lv_color_hex(on ? ui_skin->accent : ui_skin->muted), 0);
+    lv_obj_set_style_image_opa(lv_obj_get_child(tile, 0), on ? LV_OPA_COVER : LV_OPA_80, 0);
 }
 
 static void ui_home_tile_toggled_cb(lv_event_t *event) {
@@ -112,17 +113,19 @@ static void ui_home_tile_toggled_cb(lv_event_t *event) {
 }
 
 static lv_obj_t *ui_home_tile_create(lv_obj_t *parent, const lv_image_dsc_t *symbol,
-                                     lv_subject_t *subject) {
+                                     lv_subject_t *subject, uint32_t pastel) {
     lv_obj_t *tile = ui_box(parent);
     lv_obj_set_size(tile, UI_HOME_TILE, UI_HOME_TILE);
     lv_obj_add_style(tile, &ui_style_tile, 0);
     lv_obj_add_style(tile, &ui_style_tile_on, LV_STATE_CHECKED);
     lv_obj_add_style(tile, &ui_style_tile_pressed, LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(tile, lv_color_hex(pastel), LV_STATE_CHECKED);
     lv_obj_set_flex_flow(tile, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     lv_obj_t *image = lv_image_create(tile);
     lv_image_set_src(image, symbol);
+    lv_obj_set_style_image_recolor(image, lv_color_hex(pastel), 0);
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
 
     lv_subject_add_observer_obj(subject, ui_home_tile_sync_cb, tile, NULL);
@@ -131,8 +134,8 @@ static lv_obj_t *ui_home_tile_create(lv_obj_t *parent, const lv_image_dsc_t *sym
 
 // A lamp switches on a click
 static void ui_home_tile_switch_create(lv_obj_t *parent, const lv_image_dsc_t *symbol,
-                                       lv_subject_t *subject) {
-    lv_obj_t *tile = ui_home_tile_create(parent, symbol, subject);
+                                       lv_subject_t *subject, uint32_t pastel) {
+    lv_obj_t *tile = ui_home_tile_create(parent, symbol, subject, pastel);
     lv_obj_set_checkable(tile, true);
     lv_obj_add_event_cb(tile, ui_home_tile_toggled_cb, LV_EVENT_VALUE_CHANGED, subject);
 }
@@ -147,7 +150,7 @@ void ui_home_create(void) {
     lv_obj_set_style_pad_all(screen, UI_PAD, 0);
     lv_obj_set_style_pad_row(screen, UI_GAP, 0);
 
-    // The clock and the date on the left, the city and the networks on the right
+    // The clock and the date on the left, the networks on the right
     lv_obj_t *bar = ui_box(screen);
     lv_obj_set_size(bar, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
@@ -163,14 +166,8 @@ void ui_home_create(void) {
     lv_subject_add_observer_obj(ui_subjects.day, ui_home_date_update_cb, date, NULL);
     lv_subject_add_observer_obj(ui_subjects.month, ui_home_date_update_cb, date, NULL);
 
-    lv_obj_t *status =
-        ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28);
-    lv_label_bind_text(ui_label(status, &ui_style_muted), ui_subjects.city, "%s");
-    ui_home_net_box =
-        ui_flex(status, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28);
+    ui_home_net_box = ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28);
     lv_subject_add_observer_obj(ui_subjects.net, ui_home_net_update_cb, ui_home_net_box, NULL);
-    lv_subject_add_observer_obj(ui_subjects.wifi_ssid, ui_home_net_update_cb, ui_home_net_box,
-                                NULL);
     lv_subject_add_observer_obj(ui_subjects.wifi_rssi, ui_home_net_update_cb, ui_home_net_box,
                                 NULL);
 
@@ -188,8 +185,8 @@ void ui_home_create(void) {
     lv_obj_set_flex_flow(tiles, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(tiles, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(tiles, UI_PAD, 0);
-    ui_home_tile_switch_create(tiles, &ui_icon_lamp, ui_subjects.lamp);
-    ui_home_tile_switch_create(tiles, &ui_icon_ceiling, ui_subjects.ceiling);
-    lv_obj_t *strip = ui_home_tile_create(tiles, &ui_icon_strip, ui_subjects.strip);
+    ui_home_tile_switch_create(tiles, &ui_icon_lamp, ui_subjects.lamp, ui_skin->lamp);
+    ui_home_tile_switch_create(tiles, &ui_icon_ceiling, ui_subjects.ceiling, ui_skin->ceiling);
+    lv_obj_t *strip = ui_home_tile_create(tiles, &ui_icon_strip, ui_subjects.strip, ui_skin->strip);
     lv_obj_add_event_cb(strip, ui_strip_open_cb, LV_EVENT_CLICKED, NULL);
 }

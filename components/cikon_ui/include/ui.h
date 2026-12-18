@@ -31,9 +31,7 @@ typedef struct {
     lv_subject_t *weekday;       // int, 0 is Sunday like tm_wday
     lv_subject_t *day;           // int, 1-31
     lv_subject_t *month;         // int, 1-12
-    lv_subject_t *city;          // string
     lv_subject_t *net;           // int, UI_NET_* bits
-    lv_subject_t *wifi_ssid;     // string
     lv_subject_t *wifi_rssi;     // int, dBm
     lv_subject_t *weather_ready; // int, 0 until the first weather arrives
     lv_subject_t *weather_kind;  // int, ui_weather_kind_t of now
