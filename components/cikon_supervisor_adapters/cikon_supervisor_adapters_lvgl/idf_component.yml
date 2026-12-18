@@ -17,6 +17,14 @@ dependencies:
   cikon_touch:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_touch
+  cikon_ui:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_ui
+  cikon_supervisor_adapters_weather:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_supervisor_adapters/cikon_supervisor_adapters_weather
+    matches:
+      - if: "$CONFIG{ENABLE_SUPERVISOR_WEATHER} == True"
   # Local components are all looked at, also in builds without this adapter: the matches keep
   # LVGL from being downloaded there
   lvgl/lvgl:

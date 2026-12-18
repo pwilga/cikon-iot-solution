@@ -1,3 +1,5 @@
+#include <time.h>
+
 #include "esp_check.h"
 #include "esp_log.h"
 
@@ -7,17 +9,100 @@
 #include "lv_demos.h" // IWYU pragma: keep
 #include "lvgl.h"
 #include "lvgl_adapter.h"
+#include "ui.h"
 #ifndef CONFIG_TOUCH_NONE
 #include "touch.h"
+#endif
+#if CONFIG_ENABLE_SUPERVISOR_WEATHER
+#include "weather_adapter.h"
 #endif
 
 #define TAG "cikon:adapter:lvgl"
 
+// A clock before this has not been set yet
+#define LVGL_ADAPTER_TIME_VALID 1600000000
+
 static lv_display_t *lvgl_display = NULL;
 static bool first_frame_done = false;
+static const ui_subjects_t *lvgl_adapter_subjects = NULL;
+// The weather knows the offset of local time, no time zone is set on the device
+static int32_t lvgl_adapter_utc_offset = 0;
+// The update of the weather on the screen
+static time_t lvgl_adapter_weather_shown = 0;
+
+#if CONFIG_ENABLE_SUPERVISOR_WEATHER
+static void lvgl_adapter_show_weather(void) {
+    weather_t weather;
+    if (!weather_adapter_get(&weather) || weather.updated == lvgl_adapter_weather_shown) {
+        return;
+    }
+    lvgl_adapter_weather_shown = weather.updated;
+    lvgl_adapter_utc_offset = weather.utc_offset;
+
+    const ui_subjects_t *s = lvgl_adapter_subjects;
+    if (weather.city[0]) {
+        lv_subject_set_string(s->city, weather.city);
+    }
+    lv_subject_set_string(s->weather_text, weather.text ? weather.text : "");
+    // Both enums go from the mildest to the worst in the same order
+    lv_subject_set_int(s->weather_kind, (int32_t)weather.kind);
+    lv_subject_set_int(s->night, weather.night);
+    lv_subject_set_int(s->temp, weather.temp);
+    lv_subject_set_int(s->feels, weather.feels);
+    lv_subject_set_int(s->wind, weather.wind_kmh);
+    lv_subject_set_int(s->wind_dir, weather.wind_deg);
+    lv_subject_set_int(s->humidity, weather.humidity);
+    lv_subject_set_int(s->pressure, weather.pressure);
+    lv_subject_set_int(s->rain, weather.rain_pct);
+    lv_subject_set_int(s->rain_mm, weather.rain_mm10);
+    lv_subject_set_int(s->sunrise, weather.sunrise);
+    lv_subject_set_int(s->sunset, weather.sunset);
+    lv_subject_set_int(s->aqi, weather.aqi);
+    lv_subject_set_int(s->pm25, weather.pm25);
+    for (int i = 0; i < UI_FORECAST_DAYS && i < WEATHER_DAYS; i++) {
+        if (!weather.days[i].valid) {
+            continue;
+        }
+        // Both enums go from the mildest to the worst in the same order
+        lv_subject_set_int(s->forecast_kind[i], (int32_t)weather.days[i].kind);
+        lv_subject_set_int(s->forecast_max[i], weather.days[i].max);
+        lv_subject_set_int(s->forecast_min[i], weather.days[i].min);
+    }
+    lv_subject_set_int(s->weather_ready, 1);
+}
+#endif
+
+static void lvgl_adapter_show_time(void) {
+    time_t now = time(NULL);
+    if (now < LVGL_ADAPTER_TIME_VALID) {
+        return;
+    }
+    now += lvgl_adapter_utc_offset;
+    struct tm local;
+    gmtime_r(&now, &local);
+
+    const ui_subjects_t *s = lvgl_adapter_subjects;
+    lv_subject_set_int(s->hour, local.tm_hour);
+    lv_subject_set_int(s->minute, local.tm_min);
+    lv_subject_set_int(s->weekday, local.tm_wday);
+    lv_subject_set_int(s->day, local.tm_mday);
+    lv_subject_set_int(s->month, local.tm_mon + 1);
+}
+
+// The screen pulls what it shows, in the LVGL task
+static void lvgl_adapter_tick(lv_timer_t *timer) {
+    (void)timer;
+    if (lvgl_adapter_subjects == NULL) { // a demo is on instead of the screen
+        return;
+    }
+#if CONFIG_ENABLE_SUPERVISOR_WEATHER
+    lvgl_adapter_show_weather();
+#endif
+    lvgl_adapter_show_time();
+}
 
 // Runs in the LVGL task
-static void lvgl_adapter_start_demo(void *arg) {
+static void lvgl_adapter_start_screen(void *arg) {
     (void)arg;
 #if CONFIG_LV_USE_DEMO_BENCHMARK // turns the widgets demo on too, so it is checked first
     lv_demo_benchmark();
@@ -27,7 +112,10 @@ static void lvgl_adapter_start_demo(void *arg) {
     lv_demo_stress();
 #elif CONFIG_LV_USE_DEMO_WIDGETS
     lv_demo_widgets();
+#else
+    lvgl_adapter_subjects = ui_create();
 #endif
+    lvgl_adapter_tick(lv_timer_create(lvgl_adapter_tick, 1000, NULL));
 }
 
 // The backlight goes on once there is a frame, so the screen does not light up with nothing on it
@@ -75,6 +163,10 @@ static esp_err_t lvgl_adapter_init(void) {
     const display_info_t *info = display_get_info();
 
     esp_lv_adapter_config_t adapter_config = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    // ThorVG draws the Lottie icon in this task and needs a large stack, PSRAM keeps it out of
+    // internal RAM
+    adapter_config.task_stack_size = 32 * 1024;
+    adapter_config.stack_in_psram = true;
     ESP_GOTO_ON_ERROR(esp_lv_adapter_init(&adapter_config), fail_display, TAG, "LVGL init failed");
 
     esp_lv_adapter_display_config_t display_config = ESP_LV_ADAPTER_DISPLAY_RGB_DEFAULT_CONFIG(
@@ -94,7 +186,7 @@ static esp_err_t lvgl_adapter_init(void) {
 
     first_frame_done = false;
     lv_display_add_event_cb(lvgl_display, lvgl_adapter_on_first_frame, LV_EVENT_RENDER_READY, NULL);
-    lv_async_call(lvgl_adapter_start_demo, NULL);
+    lv_async_call(lvgl_adapter_start_screen, NULL);
     lvgl_adapter_init_touch(info);
 
     ESP_GOTO_ON_ERROR(esp_lv_adapter_start(), fail_lvgl, TAG, "LVGL task start failed");
@@ -118,6 +210,8 @@ static esp_err_t lvgl_adapter_shutdown(void) {
 
     ESP_RETURN_ON_ERROR(esp_lv_adapter_deinit(), TAG, "LVGL deinit failed");
     lvgl_display = NULL;
+    lvgl_adapter_subjects = NULL;
+    lvgl_adapter_weather_shown = 0;
 #ifndef CONFIG_TOUCH_NONE
     touch_shutdown(); // LVGL is done with it, the deinit above unregistered it
 #endif

@@ -1,0 +1,17 @@
+name: cikon_ui
+version: "1.0.0"
+description: "The screens of a device, built with LVGL and fed through lv_subject_t"
+license: MIT
+url: https://github.com/pwilga/cikon-iot-solution
+maintainers:
+  - Piotr Wilga
+
+dependencies:
+  idf: ">=6.1"
+  # Local components are all looked at, also in builds without LVGL: the matches keep LVGL from
+  # being downloaded there
+  lvgl/lvgl:
+    version: "==9.6.0"
+    require: public  # ui.h includes lvgl.h
+    matches:
+      - if: "$CONFIG{ENABLE_SUPERVISOR_LVGL} == True"

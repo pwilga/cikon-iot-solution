@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Draws the icons of cikon_ui and writes them as A8 LVGL images (the skin recolors them).
+
+    python3 tools/ui_icons/make_icons.py [out.c]
+
+Needs Pillow. The result is components/cikon_ui/assets/ui_icons.c, committed, so the build does
+not need Python. The three link icons repeat the shapes of the web dashboard (16 unit grid, scaled
+by 4).
+"""
+import math
+import pathlib
+import sys
+
+from PIL import Image, ImageDraw
+
+GRID = 64  # the drawings are made on a 64 unit grid
+SS = 8  # supersampling, the downscale gives the smooth edges
+TILE_SIZE = 72
+LINK_SIZE = 32
+WEATHER_SIZE = (56, 46)  # wider than tall like the clouds, drawn in pixels
+DETAIL_SIZE = 32
+
+
+def dims(size):
+    return size if isinstance(size, tuple) else (size, size)
+
+
+def canvas(size):
+    w, h = dims(size)
+    return Image.new("L", (w * SS, h * SS), 0)
+
+
+def unit(size):
+    # The weather icons are drawn in their own pixels, the others on the 64 unit grid
+    return SS if isinstance(size, tuple) else size * SS / GRID
+
+
+def line(draw, u, x0, y0, x1, y1, width):
+    draw.line([x0 * u, y0 * u, x1 * u, y1 * u], fill=255, width=round(width * u))
+    for x, y in ((x0, y0), (x1, y1)):
+        r = width / 2
+        draw.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], fill=255)
+
+
+def dot(draw, u, x, y, r, fill=255):
+    draw.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], fill=fill)
+
+
+def arc_round(draw, u, cx, cy, radius, a0, a1, width):
+    draw.arc([(cx - radius) * u, (cy - radius) * u, (cx + radius) * u, (cy + radius) * u], a0, a1,
+             fill=255, width=round(width * u))
+    for angle in (a0, a1):
+        dot(draw, u, cx + radius * math.cos(math.radians(angle)),
+            cy + radius * math.sin(math.radians(angle)), width / 2)
+
+
+def lamp(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    d.polygon([v * u for v in (21, 8, 43, 8, 52, 33, 12, 33)], fill=255)
+    d.rectangle([29.5 * u, 33 * u, 34.5 * u, 50 * u], fill=255)
+    d.rounded_rectangle([17 * u, 50 * u, 47 * u, 57 * u], radius=3.5 * u, fill=255)
+    return img
+
+
+def ceiling(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([6 * u, 6 * u, 58 * u, 11 * u], radius=2.5 * u, fill=255)
+    d.rectangle([30 * u, 10 * u, 34 * u, 19 * u], fill=255)
+    d.pieslice([12 * u, -1 * u, 52 * u, 39 * u], 0, 180, fill=255)
+    line(d, u, 32, 45, 32, 54, 3.4)
+    line(d, u, 20, 43, 15, 50, 3.4)
+    line(d, u, 44, 43, 49, 50, 3.4)
+    return img
+
+
+def strip(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+
+    def wave(x):
+        return 32 + 9 * math.sin(2 * math.pi * (x - 8) / 48)
+
+    points = [(8 + i * 0.25, wave(8 + i * 0.25)) for i in range(int(48 / 0.25) + 1)]
+    d.line([c * u for p in points for c in p], fill=255, width=round(9 * u), joint="curve")
+    for x, y in (points[0], points[-1]):
+        dot(d, u, x, y, 4.5)
+    for x in (12, 22, 32, 42, 52):
+        dot(d, u, x, wave(x), 2.4, fill=0)
+    return img
+
+
+def wifi(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    arc_round(d, u, 32, 49.2, 36, 226, 314, 6)
+    arc_round(d, u, 32, 49.2, 21.2, 226, 314, 6)
+    dot(d, u, 32, 46, 4)
+    return img
+
+
+def ethernet(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([(8.8 - 3) * u, (18 - 3) * u, (55.2 + 3) * u, (46 + 3) * u],
+                        radius=8.6 * u, outline=255, width=round(6 * u))
+    for x in (20, 32, 44):
+        line(d, u, x, 46, x, 37, 6)
+    return img
+
+
+def thread(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    for x, y in ((32, 12), (13.6, 48), (50.4, 48)):
+        r = 6.4 + 3
+        d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], outline=255,
+                  width=round(6 * u))
+    line(d, u, 32, 18.4, 16, 42.4, 6)
+    line(d, u, 32, 18.4, 48, 42.4, 6)
+    line(d, u, 20, 48, 44, 48, 6)
+    return img
+
+
+def sun_rays(draw, u, cx, cy, inner, outer, width):
+    for k in range(8):
+        a = math.radians(k * 45)
+        line(draw, u, cx + inner * math.cos(a), cy + inner * math.sin(a),
+             cx + outer * math.cos(a), cy + outer * math.sin(a), width)
+
+
+def sun(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    dot(d, u, 28, 23, 10.5)
+    sun_rays(d, u, 28, 23, 15.5, 21.5, 4.2)
+    return img
+
+
+# The sun behind a cloud, the cloud (cloud_front) is drawn over it
+def sun_peek(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    dot(d, u, 18, 18, 8.5)
+    sun_rays(d, u, 18, 18, 12.8, 17.5, 3.6)
+    return img
+
+
+# The shape of the Meteocons cloud: a long flat body with a small bump and a big one on it, the
+# body is about three times as long as it is high. Around (28, 23), scale and shift move it.
+def cloud_shape(draw, u, scale=1.0, shift_x=0.0, shift_y=0.0):
+    def p(x, y):
+        return 28 + (x - 28) * scale + shift_x, 23 + (y - 23) * scale + shift_y
+
+    def circle(x, y, r):
+        cx, cy = p(x, y)
+        dot(draw, u, cx, cy, r * scale)
+
+    x0, y0 = p(4, 21.1)
+    x1, y1 = p(52, 37.1)
+    draw.rounded_rectangle([x0 * u, y0 * u, x1 * u, y1 * u], radius=8 * scale * u, fill=255)
+    circle(18.9, 19.2, 8.2)
+    circle(32.8, 20.3, 11.4)
+
+
+def cloud(size):
+    img, u = canvas(size), unit(size)
+    cloud_shape(ImageDraw.Draw(img), u)
+    return img
+
+
+# Smaller and lower, to leave the sun peeking out behind it
+def cloud_front(size):
+    img, u = canvas(size), unit(size)
+    cloud_shape(ImageDraw.Draw(img), u, 0.92, 3, 4)
+    return img
+
+
+# Higher, to leave room for rain or snow under it
+def cloud_high(size):
+    img, u = canvas(size), unit(size)
+    cloud_shape(ImageDraw.Draw(img), u, 0.86, 0, -5)
+    return img
+
+
+def rain(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    for x in (18, 28, 38):
+        line(d, u, x + 1, 33, x - 2, 42, 3.4)
+    return img
+
+
+def snow(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    for x, y in ((17, 36.5), (39, 36.5), (28, 40.5)):
+        for k in range(3):
+            a = math.radians(k * 60 + 90)
+            dx, dy = 3.9 * math.cos(a), 3.9 * math.sin(a)
+            line(d, u, x - dx, y - dy, x + dx, y + dy, 2.2)
+    return img
+
+
+# Points up, the screen turns it to where the wind blows
+def wind_arrow(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    d.polygon([v * u for v in (32, 6, 50, 52, 32, 42, 14, 52)], fill=255)
+    return img
+
+
+def drop(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    dot(d, u, 32, 40, 16)
+    d.polygon([v * u for v in (32, 4, 46.5, 33, 17.5, 33)], fill=255)
+    return img
+
+
+def gauge(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    arc_round(d, u, 32, 36, 24, 150, 390, 6)
+    line(d, u, 32, 36, 44, 22, 5)
+    dot(d, u, 32, 36, 6)
+    return img
+
+
+def umbrella(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    d.pieslice([6 * u, 8 * u, 58 * u, 60 * u], 180, 360, fill=255)
+    line(d, u, 32, 30, 32, 50, 5)
+    arc_round(d, u, 25, 50, 7, 0, 180, 5)
+    return img
+
+
+# Half a sun over the horizon
+def horizon(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    line(d, u, 6, 54, 58, 54, 5)
+    d.pieslice([18 * u, 34 * u, 46 * u, 62 * u], 180, 360, fill=255)
+    for a in (200, 240, 300, 340):
+        r = math.radians(a)
+        line(d, u, 32 + 19 * math.cos(r), 48 + 19 * math.sin(r), 32 + 25 * math.cos(r),
+             48 + 25 * math.sin(r), 4.5)
+    return img
+
+
+def leaf(size):
+    img, u = canvas(size), unit(size)
+    shape = Image.new("L", img.size, 0)
+    ImageDraw.Draw(shape).ellipse([20 * u, 4 * u, 44 * u, 60 * u], fill=255)
+    img.paste(shape.rotate(-45, resample=Image.BICUBIC, center=(32 * u, 32 * u)), (0, 0))
+    line(ImageDraw.Draw(img), u, 8, 56, 20, 44, 4)
+    return img
+
+
+ICONS = [
+    ("lamp", lamp, TILE_SIZE),
+    ("ceiling", ceiling, TILE_SIZE),
+    ("strip", strip, TILE_SIZE),
+    ("wifi", wifi, LINK_SIZE),
+    ("ethernet", ethernet, LINK_SIZE),
+    ("thread", thread, LINK_SIZE),
+    # The forecast icons are layers: the one behind (sun, rain, snow) and the cloud over it
+    ("wx_sun", sun, WEATHER_SIZE),
+    ("wx_sun_peek", sun_peek, WEATHER_SIZE),
+    ("wx_cloud", cloud, WEATHER_SIZE),
+    ("wx_cloud_front", cloud_front, WEATHER_SIZE),
+    ("wx_cloud_high", cloud_high, WEATHER_SIZE),
+    ("wx_rain", rain, WEATHER_SIZE),
+    ("wx_snow", snow, WEATHER_SIZE),
+    # The weather details
+    ("wind", wind_arrow, DETAIL_SIZE),
+    ("drop", drop, DETAIL_SIZE),
+    ("gauge", gauge, DETAIL_SIZE),
+    ("umbrella", umbrella, DETAIL_SIZE),
+    ("horizon", horizon, DETAIL_SIZE),
+    ("leaf", leaf, DETAIL_SIZE),
+]
+
+
+def main():
+    default = pathlib.Path(__file__).resolve().parents[2] / "components/cikon_ui/assets/ui_icons.c"
+    target = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else default
+    out = ["// Generated by tools/ui_icons/make_icons.py, do not edit\n", "// clang-format off\n",
+           '#include "ui_internal.h"\n\n']
+    for name, draw, size in ICONS:
+        w, h = dims(size)
+        data = draw(size).resize((w, h), Image.LANCZOS).tobytes()
+        out.append(f"static const LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST uint8_t "
+                   f"ui_icon_{name}_map[] = {{\n")
+        for i in range(0, len(data), 16):
+            out.append("    " + ", ".join(str(b) for b in data[i:i + 16]) + ",\n")
+        out.append("};\n")
+        out.append(f"const lv_image_dsc_t ui_icon_{name} = {{\n"
+                   f"    .header = {{.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, "
+                   f".w = {w}, .h = {h}, .stride = {w}}},\n"
+                   f"    .data_size = sizeof(ui_icon_{name}_map),\n"
+                   f"    .data = ui_icon_{name}_map,\n}};\n\n")
+    target.write_text("".join(out))
+    print("wrote", target)
+
+
+if __name__ == "__main__":
+    main()
