@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "cJSON.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -15,6 +17,9 @@
 #include "tcp_ota.h"
 #include "tele.h"
 #include "uplink.h"
+#if CONFIG_NETWORK_UPLINK_WIFI
+#include "wifi.h"
+#endif
 
 #define TAG "cikon:adapter:network"
 
@@ -38,6 +43,8 @@ static bool initialized = false;
 
 static volatile bool network_servers_running = false; // OTA, monitor, mDNS, HTTP - work on AP alone
 static volatile bool network_clients_running = false; // SNTP, MQTT - connect out, need the uplink
+
+static volatile uint8_t network_active_links = 0; // read by other tasks
 
 static void network_stop_services(void) {
     ESP_LOGI(TAG, "Stopping network services");
@@ -108,6 +115,7 @@ static esp_err_t network_adapter_shutdown(void) {
     }
 
     uplink->stop();
+    network_active_links = 0;
 
     initialized = false;
     return ESP_OK;
@@ -135,7 +143,42 @@ static void network_ensure_ip6_linklocal(void) {
 }
 #endif
 
+static network_adapter_active_link_t network_uplink_active_link(void) {
+    if (strcmp(uplink->name, "ethernet") == 0) {
+        return ACTIVE_LINK_ETHERNET;
+    }
+    if (strcmp(uplink->name, "thread") == 0) {
+        return ACTIVE_LINK_THREAD;
+    }
+    return ACTIVE_LINK_WIFI;
+}
+
+static void network_adapter_track_links(EventBits_t bits) {
+    if (bits & NETWORK_UPLINK_READY) {
+        network_active_links |= network_uplink_active_link();
+    }
+    if (bits & NETWORK_UPLINK_LOST) {
+        network_active_links &= ~network_uplink_active_link();
+    }
+    // Thread of a border router, run by its own adapter beside the uplink
+    if (bits & THREAD_BORDER_ROUTER_READY) {
+        network_active_links |= ACTIVE_LINK_THREAD;
+    }
+}
+
+void network_adapter_get_links(network_adapter_links_t *out) {
+    out->active_links = network_active_links;
+    out->wifi_rssi = 0;
+#if CONFIG_NETWORK_UPLINK_WIFI
+    if (out->active_links & ACTIVE_LINK_WIFI) {
+        out->wifi_rssi = wifi_get_rssi();
+    }
+#endif
+}
+
 static void network_adapter_on_event(EventBits_t bits) {
+
+    network_adapter_track_links(bits);
 
 #if CONFIG_LWIP_IPV6_AUTOCONFIG
     if (bits & NETWORK_UPLINK_READY) {
