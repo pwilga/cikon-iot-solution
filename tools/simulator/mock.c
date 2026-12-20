@@ -46,6 +46,7 @@ static void simulator_mock_samples(const ui_subjects_t *subjects) {
     lv_subject_set_int(subjects->strip, 1);
 
     lv_subject_set_string(subjects->device_name, "s31dev");
+    lv_subject_set_string(subjects->device_id, "A1B2C3D4E5F6");
     lv_subject_set_string(subjects->version, "v1.4.2");
     lv_subject_set_string(subjects->idf_version, "6.1.1");
     lv_subject_set_string(subjects->boot_time, "16.12, 08:12");

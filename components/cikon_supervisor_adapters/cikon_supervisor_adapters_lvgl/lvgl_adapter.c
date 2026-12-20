@@ -147,6 +147,7 @@ static void lvgl_adapter_show_device_info(void) {
     const char *idf = info->idf_version;
 
     lv_subject_set_string(s->device_name, name[0] ? name : info->id);
+    lv_subject_set_string(s->device_id, info->id);
     lv_subject_set_string(s->version, info->app_version);
     lv_subject_set_string(s->idf_version, idf[0] == 'v' ? idf + 1 : idf);
     lv_subject_set_string(s->chip, info->chip);

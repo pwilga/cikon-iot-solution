@@ -66,6 +66,7 @@ typedef struct {
     lv_subject_t *strip;                           // int
     // The device page, the sizes in bytes
     lv_subject_t *device_name; // string
+    lv_subject_t *device_id;   // string, e.g. "A1B2C3D4E5F6", the PSKd of the Thread joiner
     lv_subject_t *version;     // string, of the firmware
     lv_subject_t *idf_version; // string
     lv_subject_t *uptime;      // int, seconds

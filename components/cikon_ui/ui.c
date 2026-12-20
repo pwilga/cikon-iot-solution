@@ -236,6 +236,7 @@ static void ui_subjects_init(void) {
     ui_subjects.ceiling = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.strip = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.device_name = ui_string_subject(32);
+    ui_subjects.device_id = ui_string_subject(13);
     ui_subjects.version = ui_string_subject(32);
     ui_subjects.idf_version = ui_string_subject(24);
     ui_subjects.uptime = lv_subject_create(LV_SUBJECT_TYPE_INT);

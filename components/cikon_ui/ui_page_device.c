@@ -143,8 +143,8 @@ static void ui_page_device_header_create(lv_obj_t *page) {
     lv_obj_set_size(bar, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_pad_hor(bar, 6, 0);
 
+    // The name and the version, the id under them
     lv_obj_t *who = ui_flex(bar, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 2);
-    ui_page_device_caption(who, "URZĄDZENIE");
     lv_obj_t *title = ui_flex(who, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, 10);
     lv_obj_t *name = ui_label(title, &ui_style_bold);
     lv_label_bind_text(name, ui_subjects.device_name, NULL);
@@ -154,6 +154,8 @@ static void ui_page_device_header_create(lv_obj_t *page) {
                                 NULL);
     lv_subject_add_observer_obj(ui_subjects.idf_version, ui_page_device_version_update_cb, version,
                                 NULL);
+    lv_obj_t *id = ui_page_device_note(who, "");
+    lv_label_bind_text(id, ui_subjects.device_id, NULL);
 
     lv_obj_t *since = ui_flex(bar, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, 2);
     lv_obj_align(since, LV_ALIGN_RIGHT_MID, 0, 0);
