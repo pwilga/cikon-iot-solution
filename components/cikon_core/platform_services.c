@@ -20,6 +20,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "nvs_flash.h"
+#include "soc/soc_caps.h"
 
 #include "enum_helpers.h"
 #include "platform_services.h"
@@ -174,6 +175,8 @@ const char *get_boot_time(void) {
     return iso8601;
 }
 
+uint32_t get_uptime_s(void) { return esp_timer_get_time() / 1000000ULL; }
+
 esp_err_t nvs_flash_safe_init() {
     // Initialize NVS
     esp_err_t ret = nvs_flash_init();
@@ -195,7 +198,7 @@ void reset_nvs_partition(void) {
 }
 
 const char **get_chip_features(void) {
-    static const char *feats[5] = {0};
+    static const char *feats[7] = {0};
     static bool initialized = false;
     if (initialized)
         return feats;
@@ -204,10 +207,18 @@ const char **get_chip_features(void) {
     int i = 0;
     if (ci.features & CHIP_FEATURE_WIFI_BGN)
         feats[i++] = "wifi";
+#if SOC_WIFI_HE_SUPPORT
+    if (ci.features & CHIP_FEATURE_WIFI_BGN)
+        feats[i++] = "wifi6";
+#endif
     if (ci.features & CHIP_FEATURE_BT)
         feats[i++] = "bt";
     if (ci.features & CHIP_FEATURE_BLE)
         feats[i++] = "ble";
+#if SOC_BLE_50_SUPPORTED
+    if (ci.features & CHIP_FEATURE_BLE)
+        feats[i++] = "ble5";
+#endif
     if (ci.features & CHIP_FEATURE_IEEE802154)
         feats[i++] = "ieee802154";
     feats[i] = NULL;
@@ -239,6 +250,10 @@ size_t get_dram_free_size(void) { return heap_caps_get_free_size(MALLOC_CAP_INTE
 // Low watermarks are tracked per region, so both minimums below are a worst case rather than a
 // true all-time global minimum - which is what a "lowest seen" reading wants anyway.
 size_t get_dram_min_free_size(void) { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL); }
+
+size_t get_dram_largest_free_block(void) {
+    return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+}
 
 size_t get_psram_free_size(void) {
 #if CONFIG_SPIRAM

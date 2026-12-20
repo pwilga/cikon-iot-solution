@@ -74,6 +74,11 @@ esp_err_t nvs_flash_safe_init();
 const char *get_boot_time(void);
 
 /**
+ * @brief Seconds since boot, from the monotonic timer, so SNTP does not move it
+ */
+uint32_t get_uptime_s(void);
+
+/**
  * @brief Erase and re-initialize the entire NVS partition (factory reset of all non-volatile
  * storage). After this call, NVS is ready for use.
  */
@@ -84,6 +89,7 @@ uint32_t get_flash_size(void);
 size_t get_dram_size(void);
 size_t get_dram_free_size(void);
 size_t get_dram_min_free_size(void);
+size_t get_dram_largest_free_block(void);
 size_t get_psram_size(void);
 size_t get_psram_free_size(void);
 size_t get_psram_min_free_size(void);

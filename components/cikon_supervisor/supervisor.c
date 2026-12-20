@@ -571,8 +571,7 @@ static void reset_conf_handler(const char *args_json_str) {
 }
 
 static void tele_uptime_appender(const char *tele_id, cJSON *json_root) {
-    uint32_t uptime = esp_timer_get_time() / 1000000ULL;
-    cJSON_AddNumberToObject(json_root, tele_id, uptime);
+    cJSON_AddNumberToObject(json_root, tele_id, get_uptime_s());
 }
 
 static void tele_startup_appender(const char *tele_id, cJSON *json_root) {
