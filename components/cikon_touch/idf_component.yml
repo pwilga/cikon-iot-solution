@@ -11,14 +11,10 @@ dependencies:
   cikon_i2c:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_i2c
-  # Local components are all looked at, also in builds without a touch panel: the matches keep
-  # the drivers from being downloaded there
+  # No $CONFIG{...} conditions: local components are all looked at, also in builds this one is
+  # not part of, and its Kconfig symbols are unknown there
   espressif/esp_lcd_touch:
     version: "^1.2.0"
     require: public  # touch.h hands out an esp_lcd_touch_handle_t
-    matches:
-      - if: "$CONFIG{TOUCH_GT911} == True"
   espressif/esp_lcd_touch_gt911:
     version: "^1.2.2"
-    matches:
-      - if: "$CONFIG{TOUCH_GT911} == True"

@@ -1,17 +1,15 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Cikon IoT Ethernet - ESP32-P4 Internal EMAC + External PHY Backend
+ * Cikon IoT Ethernet - Internal EMAC + External PHY Backend
  * Copyright (c) 2026 Piotr Wilga
  *
- * Uses the ESP32-P4 built-in Ethernet MAC (RMII) driven by esp_eth_mac_new_esp32().
+ * Uses the built-in Ethernet MAC (RMII) driven by esp_eth_mac_new_esp32().
  * NOTE: This is the real-silicon EMAC. Do NOT confuse with esp_eth_mac_new_openeth(),
  * which is the OpenCores MAC available only under QEMU.
  *
- * Reference board: M5Stack Unit PoE-P4 (IP101GRI PHY). Its RMII pinout matches the
- * ESP32-P4 IO_MUX defaults from ETH_ESP32_EMAC_DEFAULT_CONFIG()
- * (MDC=31, MDIO=52, REF_CLK EXT_IN=50, TX_EN=49, TXD0=34, TXD1=35, CRS_DV=28,
- * RXD0=29, RXD1=30), so only PHY address and reset GPIO need to be overridden.
+ * All RMII pins come from Kconfig. Its defaults are the ESP32-P4 IO_MUX defaults, which
+ * the M5Stack Unit PoE-P4 (IP101GRI PHY) follows.
  */
 
 #include "sdkconfig.h"
@@ -59,15 +57,26 @@ static esp_eth_phy_t* esp_emac_create_phy(const eth_phy_config_t *config) {
 }
 
 static esp_err_t esp_emac_backend_init(esp_eth_handle_t *out_handle) {
-    ESP_LOGI(TAG, "Initializing ESP32-P4 internal EMAC + %s PHY", esp_emac_get_phy_name());
+    ESP_LOGI(TAG, "Initializing internal EMAC + %s PHY", esp_emac_get_phy_name());
     ESP_LOGI(TAG, "Configuration: PHY_ADDR=%d, RST_GPIO=%d",
              CONFIG_ETHERNET_PHY_ADDR,
              CONFIG_ETHERNET_PHY_RST_GPIO);
 
-    // Step 1: MAC configuration (ESP32-P4 internal EMAC, RMII).
-    // Defaults match M5Stack PoE-P4 IO_MUX pinout, so no GPIO overrides are needed.
+    // Step 1: MAC configuration (internal EMAC, RMII, 50 MHz clock from the PHY).
+    // Set in full, the IDF defaults of some chips are RGMII (ESP32-S31).
     eth_mac_config_t mac_config = ETH_MAC_DEFAULT_CONFIG();
     eth_esp32_emac_config_t esp32_config = ETH_ESP32_EMAC_DEFAULT_CONFIG();
+    esp32_config.interface = EMAC_DATA_INTERFACE_RMII;
+    esp32_config.smi_gpio.mdc_num = CONFIG_ETHERNET_MDC_GPIO;
+    esp32_config.smi_gpio.mdio_num = CONFIG_ETHERNET_MDIO_GPIO;
+    esp32_config.clock_config.rmii.clock_mode = EMAC_CLK_EXT_IN;
+    esp32_config.clock_config.rmii.clock_gpio = CONFIG_ETHERNET_RMII_CLK_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.tx_en_num = CONFIG_ETHERNET_RMII_TX_EN_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.txd0_num = CONFIG_ETHERNET_RMII_TXD0_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.txd1_num = CONFIG_ETHERNET_RMII_TXD1_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.crs_dv_num = CONFIG_ETHERNET_RMII_CRS_DV_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.rxd0_num = CONFIG_ETHERNET_RMII_RXD0_GPIO;
+    esp32_config.emac_dataif_gpio.rmii.rxd1_num = CONFIG_ETHERNET_RMII_RXD1_GPIO;
 
     // Step 2: Create internal EMAC instance
     esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&esp32_config, &mac_config);

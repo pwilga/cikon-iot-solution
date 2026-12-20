@@ -13,12 +13,12 @@ config ETHERNET_W5500
         Requires SPI interface (MOSI/MISO/SCK/CS/INT pins).
 
 config ETHERNET_ESP_EMAC
-    bool "ESP32-P4 Internal EMAC + External PHY"
-    depends on SOC_EMAC_SUPPORTED
+    bool "Internal EMAC + External PHY"
+    depends on SOC_EMAC_USE_MULTI_IO_MUX
     help
-        ESP32-P4 built-in Ethernet MAC (esp_eth_mac_new_esp32) with external PHY chip.
-        Uses the RMII interface. Data-plane pins follow the ESP32-P4 IO_MUX defaults
-        (matching e.g. the M5Stack Unit PoE-P4).
+        Built-in Ethernet MAC (esp_eth_mac_new_esp32) with an external PHY chip over RMII.
+        The pin defaults are the ESP32-P4 IO_MUX defaults (e.g. M5Stack Unit PoE-P4),
+        other boards and chips set their own.
 
         NOTE: This is the real-silicon EMAC, not the QEMU-only OpenCores MAC.
 
@@ -85,7 +85,7 @@ if ETHERNET_ESP_EMAC
         prompt "External PHY Chip"
         default ETHERNET_PHY_IP101
         help
-            Select the physical Ethernet PHY chip connected to ESP32-P4 MAC.
+            Select the physical Ethernet PHY chip connected to the MAC.
 
     config ETHERNET_PHY_IP101
         bool "IP101 (e.g., M5Stack PoE-P4)"
@@ -100,13 +100,51 @@ if ETHERNET_ESP_EMAC
 
     menu "PHY Configuration"
         config ETHERNET_PHY_ADDR
-            int "PHY Address (SMI/MDIO)"
-            default 1
-            range 0 31
+            int "PHY Address (SMI/MDIO, -1 = detect)"
+            default -1
+            range -1 31
 
         config ETHERNET_PHY_RST_GPIO
             int "PHY Reset GPIO (-1 = no reset)"
             default -1
+    endmenu
+
+    menu "RMII Pins"
+        config ETHERNET_MDC_GPIO
+            int "MDC GPIO"
+            default 31
+
+        config ETHERNET_MDIO_GPIO
+            int "MDIO GPIO"
+            default 52
+
+        config ETHERNET_RMII_CLK_GPIO
+            int "50 MHz reference clock input GPIO"
+            default 50
+
+        config ETHERNET_RMII_TX_EN_GPIO
+            int "TX_EN GPIO"
+            default 49
+
+        config ETHERNET_RMII_TXD0_GPIO
+            int "TXD0 GPIO"
+            default 34
+
+        config ETHERNET_RMII_TXD1_GPIO
+            int "TXD1 GPIO"
+            default 35
+
+        config ETHERNET_RMII_CRS_DV_GPIO
+            int "CRS_DV GPIO"
+            default 28
+
+        config ETHERNET_RMII_RXD0_GPIO
+            int "RXD0 GPIO"
+            default 29
+
+        config ETHERNET_RMII_RXD1_GPIO
+            int "RXD1 GPIO"
+            default 30
     endmenu
 endif
 
