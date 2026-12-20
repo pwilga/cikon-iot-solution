@@ -35,12 +35,17 @@ static const ui_skin_t ui_skin_dark = {
 const ui_skin_t *ui_skin = &ui_skin_dark;
 
 ui_subjects_t ui_subjects;
-static char ui_weather_text_buf[40];
 
 lv_style_t ui_style_screen, ui_style_card, ui_style_tile, ui_style_tile_on, ui_style_tile_pressed,
     ui_style_forecast, ui_style_text, ui_style_bold, ui_style_clock, ui_style_temp, ui_style_muted,
-    ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input;
+    ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input, ui_style_caption,
+    ui_style_value;
 static lv_style_transition_dsc_t ui_tile_transition;
+
+// The pages side by side, the dots under them say which one is shown
+#define UI_PAGES 2
+static lv_obj_t *ui_pages[UI_PAGES];
+static lv_obj_t *ui_page_dots[UI_PAGES];
 
 // ---- building blocks ----
 
@@ -80,6 +85,10 @@ lv_obj_t *ui_flex(lv_obj_t *parent, lv_flex_flow_t flow, lv_flex_align_t main_pl
     lv_obj_set_style_pad_row(obj, gap, 0);
     lv_obj_set_style_pad_column(obj, gap, 0);
     return obj;
+}
+
+int ui_wifi_level(int32_t rssi) {
+    return rssi >= -55 ? 4 : (rssi >= -67 ? 3 : (rssi >= -78 ? 2 : 1));
 }
 
 // ---- styles and subjects ----
@@ -143,6 +152,20 @@ static void ui_styles_init(void) {
     lv_style_set_text_color(&ui_style_muted, lv_color_hex(ui_skin->muted));
     lv_style_set_text_font(&ui_style_muted, UI_FONT_TEXT);
 
+    // Small capitals spaced apart, over a value
+    lv_style_init(&ui_style_caption);
+    lv_style_set_text_color(&ui_style_caption, lv_color_hex(ui_skin->muted));
+    lv_style_set_text_font(&ui_style_caption, UI_FONT_CAPTION);
+    lv_style_set_text_letter_space(&ui_style_caption, 2);
+
+    // The value font has no accents and no descenders, so its line is lower than the full font's.
+    // The room is put back, the baseline lands where the full font puts it
+    lv_style_init(&ui_style_value);
+    lv_style_set_text_color(&ui_style_value, lv_color_hex(ui_skin->text));
+    lv_style_set_text_font(&ui_style_value, UI_FONT_VALUE);
+    lv_style_set_pad_top(&ui_style_value, 8);
+    lv_style_set_pad_bottom(&ui_style_value, 3);
+
     lv_style_init(&ui_style_track);
     lv_style_set_bg_color(&ui_style_track, lv_color_hex(ui_skin->track));
     lv_style_set_bg_opa(&ui_style_track, LV_OPA_COVER);
@@ -170,6 +193,16 @@ static void ui_styles_init(void) {
     lv_style_set_pad_all(&ui_style_input, 14);
 }
 
+// A string subject keeps only a pointer, its text goes to a buffer from LVGL's allocator: PSRAM on
+// the device
+static lv_subject_t *ui_string_subject(size_t size) {
+    lv_subject_t *subject = lv_subject_create(LV_SUBJECT_TYPE_STRING);
+    char *buf = lv_malloc_zeroed(size);
+    LV_ASSERT_MALLOC(buf);
+    lv_subject_set_string_buffer_static(subject, buf, NULL, size);
+    return subject;
+}
+
 static void ui_subjects_init(void) {
     ui_subjects.hour = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.minute = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -181,7 +214,7 @@ static void ui_subjects_init(void) {
     ui_subjects.weather_ready = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_kind = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.night = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.weather_text = lv_subject_create(LV_SUBJECT_TYPE_STRING);
+    ui_subjects.weather_text = ui_string_subject(40);
     ui_subjects.temp = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.feels = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.wind = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -202,9 +235,30 @@ static void ui_subjects_init(void) {
     ui_subjects.lamp = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.ceiling = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.strip = lv_subject_create(LV_SUBJECT_TYPE_INT);
-
-    lv_subject_set_string_buffer_static(ui_subjects.weather_text, ui_weather_text_buf, NULL,
-                                        sizeof(ui_weather_text_buf));
+    ui_subjects.device_name = ui_string_subject(32);
+    ui_subjects.version = ui_string_subject(32);
+    ui_subjects.idf_version = ui_string_subject(24);
+    ui_subjects.uptime = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.boot_time = ui_string_subject(16);
+    ui_subjects.dram_free = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.dram_size = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.dram_min = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.dram_min_at = ui_string_subject(16);
+    ui_subjects.dram_block = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.psram_free = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.psram_size = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.fs_used = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.fs_size = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.chip = ui_string_subject(16);
+    ui_subjects.chip_rev = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.cores = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.cpu_mhz = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.chip_temp = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.radios = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.flash_size = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.ssid = ui_string_subject(33);
+    ui_subjects.ip = ui_string_subject(40);
+    ui_subjects.restart = lv_subject_create(LV_SUBJECT_TYPE_INT);
 
     // Nothing is known until the adapters feed the screen
     lv_subject_set_int(ui_subjects.hour, -1);
@@ -215,11 +269,55 @@ static void ui_subjects_init(void) {
     }
 }
 
+// ---- the pages ----
+
+static void ui_page_dots_update_cb(lv_event_t *event) {
+    lv_obj_t *active = lv_tileview_get_tile_active(lv_event_get_target_obj(event));
+    for (int i = 0; i < UI_PAGES; i++) {
+        bool on = ui_pages[i] == active;
+        lv_obj_set_width(ui_page_dots[i], on ? 20 : 6);
+        lv_obj_set_style_bg_color(ui_page_dots[i],
+                                  lv_color_hex(on ? ui_skin->accent : ui_skin->track), 0);
+        lv_obj_set_style_bg_opa(ui_page_dots[i], on ? LV_OPA_COVER : LV_OPA_60, 0);
+    }
+}
+
+// The pages slide under the finger, the dots stay at the bottom
+static void ui_pages_create(lv_obj_t *screen) {
+    lv_obj_t *tileview = lv_tileview_create(screen);
+    lv_obj_set_size(tileview, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_opa(tileview, LV_OPA_TRANSP, 0);
+    lv_obj_set_scrollbar_mode(tileview, LV_SCROLLBAR_MODE_OFF);
+    for (int i = 0; i < UI_PAGES; i++) {
+        lv_dir_t dir = i == 0 ? LV_DIR_RIGHT : (i == UI_PAGES - 1 ? LV_DIR_LEFT : LV_DIR_HOR);
+        ui_pages[i] = lv_tileview_add_tile(tileview, i, 0, dir);
+        lv_obj_set_scrollable(ui_pages[i], false);
+    }
+    ui_page_home_create(ui_pages[0]);
+    ui_page_device_create(ui_pages[1]);
+
+    lv_obj_t *dots =
+        ui_flex(screen, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, 8);
+    lv_obj_align(dots, LV_ALIGN_BOTTOM_MID, 0, -9);
+    for (int i = 0; i < UI_PAGES; i++) {
+        ui_page_dots[i] = ui_box(dots);
+        lv_obj_set_size(ui_page_dots[i], 6, 6);
+        lv_obj_set_style_radius(ui_page_dots[i], 3, 0);
+    }
+    lv_obj_add_event_cb(tileview, ui_page_dots_update_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    // The tileview knows its active page only once one is set
+    lv_tileview_set_tile(tileview, ui_pages[0], LV_ANIM_OFF);
+    lv_obj_send_event(tileview, LV_EVENT_VALUE_CHANGED, NULL);
+}
+
 // ---- the start ----
 
 const ui_subjects_t *ui_create(void) {
     ui_styles_init();
     ui_subjects_init();
-    ui_home_create();
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_add_style(screen, &ui_style_screen, 0);
+    lv_obj_set_scrollable(screen, false);
+    ui_pages_create(screen);
     return &ui_subjects;
 }

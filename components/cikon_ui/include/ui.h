@@ -11,6 +11,14 @@ extern "C" {
 #define UI_NET_ETHERNET (1 << 1)
 #define UI_NET_THREAD (1 << 2)
 
+// Bits of the radios subject: the radios of the chip
+#define UI_RADIO_WIFI (1 << 0)
+#define UI_RADIO_WIFI_6 (1 << 1)
+#define UI_RADIO_BT_CLASSIC (1 << 2)
+#define UI_RADIO_BLE (1 << 3)
+#define UI_RADIO_BLE_5 (1 << 4)
+#define UI_RADIO_IEEE802154 (1 << 5)
+
 // The forecast shows this many days after today
 #define UI_FORECAST_DAYS 5
 
@@ -56,9 +64,34 @@ typedef struct {
     lv_subject_t *lamp;                            // int, 1 on. The buttons write the lights too
     lv_subject_t *ceiling;                         // int
     lv_subject_t *strip;                           // int
+    // The device page, the sizes in bytes
+    lv_subject_t *device_name; // string
+    lv_subject_t *version;     // string, of the firmware
+    lv_subject_t *idf_version; // string
+    lv_subject_t *uptime;      // int, seconds
+    lv_subject_t *boot_time;   // string, when it started, e.g. "16.12, 08:12"
+    lv_subject_t *dram_free;   // int
+    lv_subject_t *dram_size;   // int
+    lv_subject_t *dram_min;    // int, the least free since boot, 0 hides it
+    lv_subject_t *dram_min_at; // string, e.g. "14:05" or "16.12, 14:05", empty when unknown
+    lv_subject_t *dram_block;  // int, the largest free block, 0 hides it
+    lv_subject_t *psram_free;  // int, the PSRAM line hides while the size is 0
+    lv_subject_t *psram_size;  // int
+    lv_subject_t *fs_used;     // int, the file system line hides while the size is 0
+    lv_subject_t *fs_size;     // int
+    lv_subject_t *chip;        // string, e.g. "ESP32-S31"
+    lv_subject_t *chip_rev;    // int, major * 100 + minor
+    lv_subject_t *cores;       // int, 0 hides it, like the two below
+    lv_subject_t *cpu_mhz;     // int
+    lv_subject_t *chip_temp;   // int, °C
+    lv_subject_t *radios;      // int, UI_RADIO_* bits
+    lv_subject_t *flash_size;  // int
+    lv_subject_t *ssid;        // string, of the Wi-Fi the device is on
+    lv_subject_t *ip;          // string, of the uplink
+    lv_subject_t *restart;     // int, the screen sets 1 when the restart button is held
 } ui_subjects_t;
 
-// Builds the screen on the active screen of the default display
+// Builds the pages on the active screen of the default display
 const ui_subjects_t *ui_create(void);
 
 #ifdef __cplusplus

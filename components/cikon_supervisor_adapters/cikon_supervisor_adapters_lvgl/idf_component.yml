@@ -11,6 +11,13 @@ dependencies:
   cikon_supervisor:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_supervisor
+  # The device page: the name, and what the chip and its memory say
+  cikon_config:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_config
+  cikon_core:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_core
   cikon_display:
     git: "https://github.com/pwilga/cikon-iot-solution.git"
     path: components/cikon_display

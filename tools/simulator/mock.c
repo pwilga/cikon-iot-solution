@@ -44,6 +44,31 @@ static void simulator_mock_samples(const ui_subjects_t *subjects) {
     lv_subject_set_int(subjects->weather_ready, 1);
     lv_subject_set_int(subjects->lamp, 1);
     lv_subject_set_int(subjects->strip, 1);
+
+    lv_subject_set_string(subjects->device_name, "s31dev");
+    lv_subject_set_string(subjects->version, "v1.4.2");
+    lv_subject_set_string(subjects->idf_version, "6.1.1");
+    lv_subject_set_string(subjects->boot_time, "16.12, 08:12");
+    lv_subject_set_int(subjects->uptime, (3 * 24 + 4) * 3600 + 17 * 60);
+    lv_subject_set_int(subjects->dram_size, 512 * 1024);
+    lv_subject_set_int(subjects->dram_free, 182 * 1024);
+    lv_subject_set_int(subjects->dram_min, 138 * 1024);
+    lv_subject_set_string(subjects->dram_min_at, "14:05");
+    lv_subject_set_int(subjects->dram_block, 110 * 1024);
+    lv_subject_set_int(subjects->psram_size, 16 * 1024 * 1024);
+    lv_subject_set_int(subjects->psram_free, 13002342);
+    lv_subject_set_int(subjects->fs_size, 1536 * 1024);
+    lv_subject_set_int(subjects->fs_used, 120 * 1024);
+    lv_subject_set_string(subjects->chip, "ESP32-S31");
+    lv_subject_set_int(subjects->chip_rev, 1);
+    lv_subject_set_int(subjects->cores, 2);
+    lv_subject_set_int(subjects->cpu_mhz, 320);
+    lv_subject_set_int(subjects->chip_temp, 41);
+    lv_subject_set_int(subjects->radios, UI_RADIO_WIFI | UI_RADIO_WIFI_6 | UI_RADIO_BT_CLASSIC |
+                                             UI_RADIO_BLE | UI_RADIO_BLE_5 | UI_RADIO_IEEE802154);
+    lv_subject_set_int(subjects->flash_size, 16 * 1024 * 1024);
+    lv_subject_set_string(subjects->ssid, "jasnaiot");
+    lv_subject_set_string(subjects->ip, "192.168.1.42");
 }
 
 void simulator_mock_start(const ui_subjects_t *subjects) {

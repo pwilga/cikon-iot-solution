@@ -7,7 +7,7 @@ Needs Pillow. The result is components/cikon_ui/assets/ui_icons.c, committed, so
 not need Python. The Ethernet icon repeats the shape of the web dashboard (16 unit grid, scaled
 by 4). The Thread icon is the Thread mark, drawn to the measures of
 https://brands.home-assistant.io/thread/icon@2x.png. THREAD and its mark are trademarks of the
-Thread Group.
+Thread Group. The Bluetooth mark is a trademark of the Bluetooth SIG.
 """
 import math
 import pathlib
@@ -19,6 +19,7 @@ GRID = 64  # the drawings are made on a 64 unit grid
 SS = 8  # supersampling, the downscale gives the smooth edges
 TILE_SIZE = 72
 LINK_SIZE = 32
+RADIO_SIZE = 20
 WEATHER_SIZE = (56, 46)  # wider than tall like the clouds, drawn in pixels
 DETAIL_SIZE = 32
 
@@ -147,6 +148,30 @@ def thread(size):
     d.rectangle([(278.5 * s - w / 2) * u, 176.5 * s * u, (278.5 * s + w / 2) * u, 64 * u],
                 fill=255)  # the stem, down through the circle's edge
     return ImageChops.subtract(img, cut)
+
+
+def bluetooth(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    line(d, u, 31, 8, 31, 56, 5)  # the stem
+    line(d, u, 31, 8, 45, 21, 5)
+    line(d, u, 45, 21, 18, 44, 5)
+    line(d, u, 31, 56, 45, 43, 5)
+    line(d, u, 45, 43, 18, 20, 5)
+    return img
+
+
+# Four nodes, each linked to the others
+def mesh(size):
+    img, u = canvas(size), unit(size)
+    d = ImageDraw.Draw(img)
+    nodes = [(32, 11), (11, 49), (53, 49), (32, 35)]
+    for i, a in enumerate(nodes):
+        for b in nodes[i + 1:]:
+            line(d, u, *a, *b, 3.6)
+    for x, y in nodes:
+        dot(d, u, x, y, 7.5)
+    return img
 
 
 def sun_rays(draw, u, cx, cy, inner, outer, width):
@@ -295,6 +320,10 @@ ICONS = [
     ("wifi_4", wifi(4), LINK_SIZE),
     ("ethernet", ethernet, LINK_SIZE),
     ("thread", thread, LINK_SIZE),
+    # The radios of the processor
+    ("radio_wifi", wifi(4), RADIO_SIZE),
+    ("radio_bluetooth", bluetooth, RADIO_SIZE),
+    ("radio_mesh", mesh, RADIO_SIZE),
     # The forecast icons are layers: the one behind (sun, rain, snow) and the cloud over it
     ("wx_sun", sun, WEATHER_SIZE),
     ("wx_sun_peek", sun_peek, WEATHER_SIZE),

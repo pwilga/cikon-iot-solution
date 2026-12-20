@@ -2,7 +2,7 @@
 # nothing to compile here.
 set(UI_SRCS "")
 if(CONFIG_ENABLE_SUPERVISOR_LVGL)
-    list(APPEND UI_SRCS "ui.c" "ui_home.c" "ui_weather.c" "ui_strip.c"
+    list(APPEND UI_SRCS "ui.c" "ui_page_home.c" "ui_page_device.c" "ui_card_weather.c" "ui_sheet_strip.c"
          "assets/ui_fonts.c" "assets/ui_icons.c" "assets/ui_weather_anim.c")
 endif()
 

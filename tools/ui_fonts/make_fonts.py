@@ -23,6 +23,7 @@ DEGREE = [0xB0]
 POLISH = [0xD3, 0xF3, 0x104, 0x105, 0x106, 0x107, 0x118, 0x119, 0x141, 0x142, 0x143, 0x144,
           0x15A, 0x15B, 0x179, 0x17A, 0x17B, 0x17C]
 DIGITS = [ord(c) for c in "0123456789"]
+UPPER = [ord(c) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
 
 # symbol, file, size in px, code points, the font with the symbols
 FONTS = [
@@ -31,6 +32,10 @@ FONTS = [
      "lv_font_montserrat_24"),
     ("ui_font_clock", "Montserrat-Medium.ttf", 48, DIGITS + [ord(":"), ord(" ")], None),
     ("ui_font_temp", "Montserrat-Medium.ttf", 120, DIGITS + [ord("-")] + DEGREE, None),
+    ("ui_font_caption", "Montserrat-SemiBold.ttf", 15, ASCII + DEGREE + POLISH, None),
+    # the large numbers and the name of the chip
+    ("ui_font_value", "Montserrat-Medium.ttf", 40, DIGITS + UPPER + [ord(c) for c in " -,."],
+     None),
 ]
 
 

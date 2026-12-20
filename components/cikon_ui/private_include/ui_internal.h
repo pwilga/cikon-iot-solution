@@ -17,6 +17,8 @@
 #define UI_FONT_BOLD (&ui_font_bold)
 #define UI_FONT_CLOCK (&ui_font_clock)
 #define UI_FONT_TEMP (&ui_font_temp)
+#define UI_FONT_CAPTION (&ui_font_caption)
+#define UI_FONT_VALUE (&ui_font_value)
 
 // Every color of the screen is here
 typedef struct {
@@ -37,7 +39,8 @@ extern ui_subjects_t ui_subjects;
 
 extern lv_style_t ui_style_screen, ui_style_card, ui_style_tile, ui_style_tile_on,
     ui_style_tile_pressed, ui_style_forecast, ui_style_text, ui_style_bold, ui_style_clock,
-    ui_style_temp, ui_style_muted, ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input;
+    ui_style_temp, ui_style_muted, ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input,
+    ui_style_caption, ui_style_value;
 
 // ---- building blocks, ui.c ----
 
@@ -48,15 +51,19 @@ lv_obj_t *ui_label_text(lv_obj_t *parent, const lv_style_t *style, const char *t
 lv_obj_t *ui_label_right(lv_obj_t *parent, const lv_style_t *style);
 lv_obj_t *ui_flex(lv_obj_t *parent, lv_flex_flow_t flow, lv_flex_align_t main_place,
                   lv_flex_align_t cross_place, int32_t gap);
+// How many arcs of the Wi-Fi icon the signal lights, 1 to 4
+int ui_wifi_level(int32_t rssi);
 
 // ---- screens and their parts ----
 
-// ui_home.c: the clock, the networks, the weather and the buttons
-void ui_home_create(void);
-// ui_weather.c: the weather card and the details card, side by side in `parent`
-void ui_weather_create(lv_obj_t *parent);
-// ui_strip.c: opens the sheet of the LED strip, the click of its button
-void ui_strip_open_cb(lv_event_t *event);
+// ui_page_home.c: the clock, the networks, the weather and the buttons
+void ui_page_home_create(lv_obj_t *page);
+// ui_page_device.c: the memory, the processor and the uplink
+void ui_page_device_create(lv_obj_t *page);
+// ui_card_weather.c: the weather card and the details card, side by side in `parent`
+void ui_card_weather_create(lv_obj_t *parent);
+// ui_sheet_strip.c: opens the sheet of the LED strip, the click of its button
+void ui_sheet_strip_open_cb(lv_event_t *event);
 
 // ---- assets, generated, in assets/ ----
 
@@ -70,6 +77,9 @@ extern const lv_image_dsc_t ui_icon_wifi_3;
 extern const lv_image_dsc_t ui_icon_wifi_4;
 extern const lv_image_dsc_t ui_icon_ethernet;
 extern const lv_image_dsc_t ui_icon_thread;
+extern const lv_image_dsc_t ui_icon_radio_wifi;
+extern const lv_image_dsc_t ui_icon_radio_bluetooth;
+extern const lv_image_dsc_t ui_icon_radio_mesh;
 // The forecast icons are two layers, the one behind and the cloud over it
 extern const lv_image_dsc_t ui_icon_wx_sun;
 extern const lv_image_dsc_t ui_icon_wx_sun_peek;
@@ -90,6 +100,8 @@ extern const lv_font_t ui_font_text;
 extern const lv_font_t ui_font_bold;
 extern const lv_font_t ui_font_clock; // digits and the colon
 extern const lv_font_t ui_font_temp;  // digits, the minus and the degree
+extern const lv_font_t ui_font_caption;
+extern const lv_font_t ui_font_value; // digits, capitals, the minus, the comma and the dot
 
 #if LV_USE_LOTTIE
 // Lottie JSON, made by tools/ui_icons/lottie_to_c.py
