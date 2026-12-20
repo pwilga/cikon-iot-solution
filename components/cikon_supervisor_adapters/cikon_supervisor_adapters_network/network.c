@@ -169,11 +169,23 @@ static void network_adapter_track_links(EventBits_t bits) {
 void network_adapter_get_links(network_adapter_links_t *out) {
     out->active_links = network_active_links;
     out->wifi_rssi = 0;
+    out->wifi_ssid[0] = '\0';
+    out->ip[0] = '\0';
 #if CONFIG_NETWORK_UPLINK_WIFI
     if (out->active_links & ACTIVE_LINK_WIFI) {
         out->wifi_rssi = wifi_get_rssi();
+        wifi_get_ssid(out->wifi_ssid, sizeof(out->wifi_ssid)); // left empty when it fails
+        wifi_get_interface_ip(out->ip, sizeof(out->ip));
     }
 #endif
+#if CONFIG_NETWORK_UPLINK_ETHERNET
+    if (out->active_links & ACTIVE_LINK_ETHERNET) {
+        network_services_get_netif_ip("ETH_DEF", out->ip, sizeof(out->ip));
+    }
+#endif
+    if (strcmp(out->ip, "0.0.0.0") == 0) { // what wifi_get_interface_ip writes without an address
+        out->ip[0] = '\0';
+    }
 }
 
 static void network_adapter_on_event(EventBits_t bits) {

@@ -26,6 +26,8 @@ typedef enum {
 typedef struct {
     uint8_t active_links; // network_adapter_active_link_t that are up
     int8_t wifi_rssi;     // dBm, 0 without Wi-Fi
+    char wifi_ssid[33];   // empty without Wi-Fi
+    char ip[40];          // the address of the uplink, empty when it has none yet
 } network_adapter_links_t;
 
 /**
