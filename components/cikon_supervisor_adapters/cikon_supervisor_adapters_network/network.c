@@ -87,6 +87,9 @@ static esp_err_t network_adapter_init(void) {
     if (uplink->tele) {
         tele_register_group(uplink->tele);
     }
+    if (uplink->tele_on_demand) {
+        tele_register_group_on_demand(uplink->tele_on_demand);
+    }
 
     register_restart_callback(network_services_on_restart);
 
@@ -112,6 +115,9 @@ static esp_err_t network_adapter_shutdown(void) {
     }
     if (uplink->tele) {
         tele_unregister_group(uplink->tele);
+    }
+    if (uplink->tele_on_demand) {
+        tele_unregister_group(uplink->tele_on_demand);
     }
 
     uplink->stop();

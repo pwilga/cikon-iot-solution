@@ -11,17 +11,6 @@
 
 #define TAG "cikon:network:ha"
 
-#if CONFIG_SUPERVISOR_TELE_TASKS
-static void build_tasks_dict_ha(cJSON *payload, const char *sanitized_name) {
-    char buf[64];
-    snprintf(buf, sizeof(buf), "{{ value_json.%s | count }}", sanitized_name);
-    cJSON_ReplaceItemInObject(payload, "val_tpl", cJSON_CreateString(buf));
-    snprintf(buf, sizeof(buf), "{{ value_json.%s | tojson }}", sanitized_name);
-    cJSON_AddStringToObject(payload, "json_attr_tpl", buf);
-    cJSON_AddStringToObject(payload, "json_attr_t", "~/tele");
-}
-#endif
-
 static void build_chip_attrs(cJSON *payload, const char *sanitized_name) {
     (void)sanitized_name;
     cJSON_AddStringToObject(payload, "json_attr_t", "~/tele");
@@ -192,15 +181,6 @@ void network_services_register_all_ha_entities(void) {
             ha_register_entity(&meta->entities[e]);
         }
     }
-
-#if CONFIG_SUPERVISOR_TELE_TASKS
-    ha_register_entity(&(ha_entity_config_t){
-        .type = HA_SENSOR,
-        .name = "Tasks Dict",
-        .entity_category = "diagnostic",
-        .custom_builder = build_tasks_dict_ha,
-    });
-#endif
 }
 
 void network_services_ha_discovery_handler(const char *args_json_str) {

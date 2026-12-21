@@ -14,6 +14,7 @@ typedef struct {
     esp_err_t (*stop)(void);
     const command_entry_t *commands;                        // NULL-terminated, may be NULL
     const tele_entry_t *tele;                               // NULL-terminated, may be NULL
+    const tele_entry_t *tele_on_demand;                     // NULL-terminated, may be NULL
     void (*on_interval)(supervisor_interval_stage_t stage); // may be NULL
 } uplink_t;
 

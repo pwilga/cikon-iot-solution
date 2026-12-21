@@ -80,6 +80,10 @@ esp_err_t supervisor_adapter_init(supervisor_platform_adapter_t *adapter) {
             tele_register_group(adapter->tele_group);
         }
 
+        if (adapter->tele_on_demand_group) {
+            tele_register_group_on_demand(adapter->tele_on_demand_group);
+        }
+
         if (adapter->cmnd_group) {
             cmnd_register_group(adapter->cmnd_group);
         }
@@ -106,6 +110,10 @@ esp_err_t supervisor_adapter_shutdown(supervisor_platform_adapter_t *adapter) {
 
         if (adapter->tele_group) {
             tele_unregister_group(adapter->tele_group);
+        }
+
+        if (adapter->tele_on_demand_group) {
+            tele_unregister_group(adapter->tele_on_demand_group);
         }
 
         ESP_LOGI(TAG, "Adapter shut down: %s", adapter->name);
@@ -444,7 +452,7 @@ void supervisor_init(void) {
     tele_register_group(core_tele);
 
 #if CONFIG_SUPERVISOR_TELE_TASKS
-    tele_register("tasks_dict", tele_tasks_dict_appender);
+    tele_register_on_demand("tasks_dict", tele_tasks_dict_appender);
 #endif
 
     ESP_LOGI(TAG, "Supervisor core initialized successfully");

@@ -80,6 +80,12 @@ typedef struct {
     const tele_entry_t *tele_group;
 
     /**
+     * @brief On-demand telemetry appenders group (NULL-terminated)
+     * Like tele_group, but left out of the whole telemetry and built only when asked for by name.
+     */
+    const tele_entry_t *tele_on_demand_group;
+
+    /**
      * @brief Command handlers group (NULL-terminated)
      * Array of command_entry_t defining commands for this adapter.
      * Supervisor automatically registers these during adapter registration.

@@ -136,11 +136,22 @@
   }
 
   // ---- telemetry ----
+  // On-demand groups are only named in t.on_demand; their data comes from /tele/<name>
+  function onDemand(t, name) { return Array.isArray(t.on_demand) && t.on_demand.indexOf(name) !== -1; }
+  function loadOnDemand(t, name) {
+    return fetch("/tele/" + name, { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); })
+      .then(function (part) { t[name] = part[name]; }, function () {});
+  }
   function loadTele() {
     var ctrl = new AbortController();
     var to = setTimeout(function () { ctrl.abort(); }, 3500);
     return fetch("/tele", { cache: "no-store", signal: ctrl.signal })
       .then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); })
+      .then(function (t) {
+        if (!state.tasksOpen || !onDemand(t, "tasks_dict")) return t;
+        return loadOnDemand(t, "tasks_dict").then(function () { return t; });
+      })
       .then(function (t) {
         computeCpu(t);
         Object.keys(pendingSwitch).forEach(function (name) {
@@ -445,8 +456,8 @@
     // IP under the device name (System list no longer repeats it); mDNS name as tooltip
     $("dev-sub").textContent = t.ip || t.mdns || "";
     $("dev-sub").title = t.ip && t.mdns ? t.mdns : "";
-    // Thread page link: only on border routers (/tele carries a `thread` key)
-    $("nav-thread").hidden = !t.thread;
+    // Thread page link: only where the device has Thread telemetry
+    $("nav-thread").hidden = !onDemand(t, "thread");
 
     var badge = $("status");
     badge.classList.toggle("online", state.online);
@@ -599,11 +610,12 @@
     }
 
     // tasks
+    // fetched from /tele/tasks_dict only while the table is open
     var td = t.tasks_dict;
-    var hasTasks = td && Object.keys(td).length > 0;
+    var hasTasks = onDemand(t, "tasks_dict");
     $("tasks-section").hidden = !hasTasks;
     if (hasTasks) {
-      $("task-count").textContent = Object.keys(td).length;
+      $("task-count").textContent = td ? Object.keys(td).length : "";
       $("tasks-action").textContent = state.tasksOpen ? "Hide" : "Show";
       $("tasks-toggle").classList.toggle("open", state.tasksOpen);
       $("task-table").hidden = !state.tasksOpen;
@@ -616,7 +628,7 @@
         ths[i].textContent = base + (state.sortKey === k ? (state.sortDir === "asc" ? " ↑" : " ↓") : "");
       }
 
-      if (state.tasksOpen) {
+      if (state.tasksOpen && td) {
         var entries = Object.keys(td).map(function (name) { return { name: name, v: td[name] }; });
         var hasLive = !!state.cpu;
         var total = entries.reduce(function (a, e) { return a + (e.v.runtime_ticks || 0); }, 0) || 1;
@@ -662,7 +674,11 @@
 
     $("btn-restart").addEventListener("click", doReset);
     $("btn-theme").addEventListener("click", toggleTheme);
-    $("tasks-toggle").addEventListener("click", function () { state.tasksOpen = !state.tasksOpen; render(); });
+    $("tasks-toggle").addEventListener("click", function () {
+      state.tasksOpen = !state.tasksOpen;
+      render();
+      if (state.tasksOpen) loadTele();
+    });
     var ths = document.querySelectorAll(".th");
     for (var i = 0; i < ths.length; i++) {
       ths[i].addEventListener("click", function () { setSort(this.getAttribute("data-sort")); });

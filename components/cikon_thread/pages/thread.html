@@ -324,11 +324,19 @@
     };
 
     // ---- telemetry ----
+    // /tele once for the device itself, then only the on-demand Thread group from /tele/thread
+    function fetchJson(url, ctrl) {
+      return fetch(url, { cache: "no-store", signal: ctrl.signal })
+        .then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); });
+    }
     function loadTele() {
       var ctrl = new AbortController();
       var to = setTimeout(function () { ctrl.abort(); }, TELE_TIMEOUT_MS);
-      return fetch("/tele", { cache: "no-store", signal: ctrl.signal })
-        .then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); })
+      var device = state.live ? Promise.resolve(state.tele) : fetchJson("/tele", ctrl);
+      return device
+        .then(function (t) {
+          return fetchJson("/tele/thread", ctrl).then(function (part) { t.thread = part.thread; return t; });
+        })
         .then(function (t) { state.tele = t; state.online = true; state.live = true; render(); })
         .catch(function () {
           if (state.live) { state.online = false; render(); return; }

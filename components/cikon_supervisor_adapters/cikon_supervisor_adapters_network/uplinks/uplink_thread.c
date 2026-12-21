@@ -98,8 +98,10 @@ static esp_err_t uplink_thread_stop(void) {
     return ESP_OK;
 }
 
-static const tele_entry_t uplink_thread_tele[] = {
-    {"ip", thread_tele_ip_appender}, {"thread", thread_tele_appender}, {NULL, NULL}};
+static const tele_entry_t uplink_thread_tele[] = {{"ip", thread_tele_ip_appender}, {NULL, NULL}};
+
+static const tele_entry_t uplink_thread_tele_on_demand[] = {{"thread", thread_tele_appender},
+                                                            {NULL, NULL}};
 
 static void uplink_thread_on_interval(supervisor_interval_stage_t stage) {
     if (stage == SUPERVISOR_INTERVAL_10S) {
@@ -113,5 +115,6 @@ const uplink_t uplink_thread = {
     .stop = uplink_thread_stop,
     .commands = thread_commands,
     .tele = uplink_thread_tele,
+    .tele_on_demand = uplink_thread_tele_on_demand,
     .on_interval = uplink_thread_on_interval,
 };

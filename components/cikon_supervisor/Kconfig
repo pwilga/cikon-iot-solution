@@ -61,14 +61,16 @@ menu "Cikon IoT Supervisor Core Configuration"
             After this time without crashes, boot counter resets to 0.
 
     config SUPERVISOR_TELE_TASKS
-        bool "Include FreeRTOS task list in /tele (tasks_dict)"
+        bool "FreeRTOS task list in /tele/tasks_dict"
         default n
         select FREERTOS_USE_TRACE_FACILITY
         imply FREERTOS_GENERATE_RUN_TIME_STATS
         help
-            Adds tasks_dict to /tele with FreeRTOS task states, priorities, and stack usage.
+            Adds the on-demand tasks_dict telemetry, served at /tele/tasks_dict, with FreeRTOS task
+            states, priorities, and stack usage.
             Turns on the FreeRTOS trace facility it reads, and the run time stats (CPU time per
             task) unless the device switches them off.
-            Adds overhead on each /tele request (uxTaskGetSystemState suspends scheduler briefly).
+            Adds overhead on each /tele/tasks_dict request (uxTaskGetSystemState suspends scheduler
+            briefly).
 
 endmenu

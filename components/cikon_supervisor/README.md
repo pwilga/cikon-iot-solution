@@ -49,10 +49,15 @@ typedef struct {
     void (*on_event)(EventBits_t bits);
     void (*on_interval)(supervisor_interval_stage_t stage);
     const tele_entry_t *tele_group;
+    const tele_entry_t *tele_on_demand_group;  // Not in /tele, only at /tele/<name>
     const cmnd_entry_t *cmnd_group;
     bool enable_in_safe_mode;  // Set true for essential adapters
 } supervisor_platform_adapter_t;
 ```
+
+`/tele` (and MQTT) carries every `tele_group` source and names the on-demand ones in
+`"on_demand"`. An on-demand source is built only when `/tele/<name>` is asked for. Home Assistant
+entities can only read sources from `tele_group`.
 
 ## Intervals
 

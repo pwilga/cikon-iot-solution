@@ -280,5 +280,5 @@ supervisor_platform_adapter_t thread_border_router_adapter = {
     .on_event = thread_border_router_adapter_on_event,
     .on_interval = thread_border_router_adapter_on_interval,
     .cmnd_group = thread_commands,
-    .tele_group = thread_border_router_tele,
+    .tele_on_demand_group = thread_border_router_tele,
 };

@@ -148,6 +148,36 @@ static esp_err_t json_get_handler(httpd_req_t *req) {
     return ret;
 }
 
+static esp_err_t http_json_get_by_name_handler(httpd_req_t *req) {
+    http_json_get_by_name_fn_t fn = req->user_ctx;
+    size_t path_len = strcspn(req->uri, "?");
+    const char *name_start = req->uri;
+    for (size_t i = 0; i < path_len; i++) {
+        if (req->uri[i] == '/') {
+            name_start = req->uri + i + 1;
+        }
+    }
+    size_t name_len = req->uri + path_len - name_start;
+
+    char name[32];
+    char *body = NULL;
+    if (fn && name_len > 0 && name_len < sizeof(name)) {
+        memcpy(name, name_start, name_len);
+        name[name_len] = '\0';
+        body = fn(name);
+    }
+    if (!body) {
+        http_log("GET", 404, req->uri, 0);
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, NULL);
+        return ESP_FAIL;
+    }
+    set_keepalive_timeout(req);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t ret = httpd_resp_sendstr(req, body);
+    free(body);
+    return ret;
+}
+
 static esp_err_t json_post_handler(httpd_req_t *req) {
     http_json_post_fn_t fn = req->user_ctx;
     int len = req->content_len;
@@ -284,6 +314,12 @@ static void http_register_json(const httpd_uri_t *endpoint) {
 void http_register_json_get(const char *uri, http_json_get_fn_t fn) {
     httpd_uri_t endpoint = {
         .uri = uri, .method = HTTP_GET, .handler = json_get_handler, .user_ctx = fn};
+    http_register_json(&endpoint);
+}
+
+void http_register_json_get_by_name(const char *uri, http_json_get_by_name_fn_t fn) {
+    httpd_uri_t endpoint = {
+        .uri = uri, .method = HTTP_GET, .handler = http_json_get_by_name_handler, .user_ctx = fn};
     http_register_json(&endpoint);
 }
 

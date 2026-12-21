@@ -211,6 +211,7 @@ void network_services_http_init(bool secure) {
         .secure = secure,
     });
     http_register_json_get("/tele", tele_print_all);
+    http_register_json_get_by_name("/tele/*", tele_print_one);
     http_register_json_post("/cmnd", cmnd_process_json);
 }
 
