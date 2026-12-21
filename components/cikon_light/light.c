@@ -45,8 +45,7 @@ static ledc_timer_bit_t pwm_resolution = LEDC_TIMER_8_BIT;
 
 #if CONFIG_LIGHT_PERSIST_STATE
 // "on" is persisted but only conditionally restored (light_should_restore_on) - see
-// light_restore_state. Effect settings (effect, speed, intensity, hue2/sat2/val2) are not
-// persisted at all, so a strip comes back on "solid" after a reboot.
+// light_restore_state.
 typedef struct __attribute__((packed)) {
     uint8_t on;
     uint8_t color_mode;
@@ -54,6 +53,14 @@ typedef struct __attribute__((packed)) {
     uint8_t sat;
     uint16_t hue;
     uint16_t cct;
+    // Zero in a build without effects. The layout is the same in both, so turning effects on
+    // or off in a build keeps the saved color
+    uint8_t effect;
+    uint8_t effect_speed;
+    uint8_t effect_intensity;
+    uint16_t hue2;
+    uint8_t sat2;
+    uint8_t val2;
 } light_persist_entry_t;
 
 #define LIGHT_NVS_NAMESPACE "light_state"
@@ -479,6 +486,14 @@ void light_save_state(void) {
         current[i].sat = lights[i].sat;
         current[i].hue = lights[i].hue;
         current[i].cct = lights[i].cct;
+#if LIGHT_EFFECTS_BUILD
+        current[i].effect = lights[i].effect;
+        current[i].effect_speed = lights[i].effect_speed;
+        current[i].effect_intensity = lights[i].effect_intensity;
+        current[i].hue2 = lights[i].hue2;
+        current[i].sat2 = lights[i].sat2;
+        current[i].val2 = lights[i].val2;
+#endif
     }
 
     if (memcmp(current, last_saved_state, sizeof(current)) == 0) {
@@ -526,6 +541,15 @@ static void light_restore_state(void) {
             lights[i].sat = saved[i].sat;
             lights[i].hue = saved[i].hue;
             lights[i].cct = saved[i].cct;
+#if LIGHT_EFFECTS_BUILD
+            // An effect saved by a build with a longer list falls back to solid
+            lights[i].effect = saved[i].effect < light_effect_count() ? saved[i].effect : 0;
+            lights[i].effect_speed = saved[i].effect_speed;
+            lights[i].effect_intensity = saved[i].effect_intensity;
+            lights[i].hue2 = saved[i].hue2;
+            lights[i].sat2 = saved[i].sat2;
+            lights[i].val2 = saved[i].val2;
+#endif
             if (restore_on) {
                 lights[i].on = saved[i].on;
             }
