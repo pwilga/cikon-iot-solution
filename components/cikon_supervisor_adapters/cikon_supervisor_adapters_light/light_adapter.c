@@ -20,6 +20,12 @@
 #define LIGHT_KELVIN_MIN 2200
 #define LIGHT_KELVIN_MAX 7000
 
+// OPEN POINT: r/g/b in tele exist only for Home Assistant. Its "template" schema reads a color
+// back through red/green/blue_template alone, while everything else (cmnd, the dashboard, the
+// light itself) works in h/s/v. Set to 0 to drop r/g/b from tele and from HA discovery at
+// once, when HA discovery is reworked or removed.
+#define LIGHT_ADAPTER_TELE_RGB_FOR_HA 1
+
 // One cmnd is registered per configured light, each pointing at its own trampoline below -
 // command_handler_t carries no context, so a single shared handler can't tell which light it
 // was called for. The list is generated in the same pass as the driver's own table, so the Nth
@@ -133,6 +139,22 @@ static const char *light_adapter_cmnd_description(const light_caps_t *caps) {
     return "Set light brightness/state ({v,on} or on/off/toggle)";
 }
 
+// The effect names, one list for every light that has effects. HA discovery and the on-demand
+// tele both take it from here, so the two never disagree on names or order
+static cJSON *light_adapter_effect_list(void) {
+    cJSON *list = cJSON_CreateArray();
+    for (size_t i = 0; i < light_effect_count(); i++) {
+        cJSON_AddItemToArray(list, cJSON_CreateString(light_effect_name(i)));
+    }
+    return list;
+}
+
+// Static, so on demand: the dashboard fetches it once when it shows the effect controls. Empty
+// in a build without effects
+static void light_adapter_tele_effects(const char *tele_id, cJSON *json_root) {
+    cJSON_AddItemToObject(json_root, tele_id, light_adapter_effect_list());
+}
+
 static esp_err_t light_adapter_init(void) {
 
     ESP_LOGI(TAG, "Initializing light adapter");
@@ -187,18 +209,29 @@ static void tele_light(const char *tele_id, cJSON *json_root) {
         if (!caps.is_switch) {
             cJSON_AddNumberToObject(obj, "v", state.brightness);
         }
+        if (caps.has_color) {
+            cJSON_AddNumberToObject(obj, "h", state.hue);
+            cJSON_AddNumberToObject(obj, "s", state.saturation);
+        }
         if (state.effect) {
             cJSON_AddStringToObject(obj, "effect", state.effect);
+            cJSON_AddNumberToObject(obj, "speed", state.effect_speed);
+            cJSON_AddNumberToObject(obj, "intensity", state.effect_intensity);
+            cJSON_AddNumberToObject(obj, "h2", state.hue2);
+            cJSON_AddNumberToObject(obj, "s2", state.saturation2);
+            cJSON_AddNumberToObject(obj, "v2", state.value2);
         }
         if (caps.has_cct) {
             cJSON_AddNumberToObject(obj, "cct", state.cct);
         }
 
+#if LIGHT_ADAPTER_TELE_RGB_FOR_HA
         if (caps.has_color) {
             cJSON_AddNumberToObject(obj, "r", state.color.r);
             cJSON_AddNumberToObject(obj, "g", state.color.g);
             cJSON_AddNumberToObject(obj, "b", state.color.b);
         }
+#endif
 
         // Per-channel values alongside cct/r/g/b, not instead of - HA's color_temp_template
         // still reads cct. A simple UI can render one control per physical channel just from
@@ -254,6 +287,7 @@ static void light_ha_build(cJSON *payload, const char *sanitized_name) {
         cJSON_AddStringToObject(payload, "brightness_template", buf);
     }
 
+#if LIGHT_ADAPTER_TELE_RGB_FOR_HA
     if (found && caps.has_color) {
         snprintf(buf, sizeof(buf), "{{ value_json.%s.r }}", sanitized_name);
         cJSON_AddStringToObject(payload, "red_template", buf);
@@ -262,6 +296,7 @@ static void light_ha_build(cJSON *payload, const char *sanitized_name) {
         snprintf(buf, sizeof(buf), "{{ value_json.%s.b }}", sanitized_name);
         cJSON_AddStringToObject(payload, "blue_template", buf);
     }
+#endif
 
     if (found && caps.has_cct) {
         cJSON_AddBoolToObject(payload, "color_temp_kelvin", true);
@@ -273,11 +308,7 @@ static void light_ha_build(cJSON *payload, const char *sanitized_name) {
     }
 
     if (found && caps.has_effects) {
-        cJSON *effect_list = cJSON_CreateArray();
-        for (size_t i = 0; i < light_effect_count(); i++) {
-            cJSON_AddItemToArray(effect_list, cJSON_CreateString(light_effect_name(i)));
-        }
-        cJSON_AddItemToObject(payload, "effect_list", effect_list);
+        cJSON_AddItemToObject(payload, "effect_list", light_adapter_effect_list());
 
         snprintf(buf, sizeof(buf), "{{ value_json.%s.effect }}", sanitized_name);
         cJSON_AddStringToObject(payload, "effect_template", buf);
@@ -300,6 +331,8 @@ supervisor_platform_adapter_t light_adapter = {
     .shutdown = light_adapter_shutdown,
     .on_interval = light_adapter_on_interval,
     .tele_group = (const tele_entry_t[]){{"light", tele_light}, {NULL, NULL}},
+    .tele_on_demand_group =
+        (const tele_entry_t[]){{"light_effects", light_adapter_tele_effects}, {NULL, NULL}},
     .cmnd_group = NULL, // registered dynamically per light in light_adapter_init
 #ifdef CONFIG_MQTT_ENABLE_HA_DISCOVERY
     .metadata = &light_ha_metadata,

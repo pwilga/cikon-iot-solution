@@ -315,10 +315,17 @@ bool light_get_state(size_t index, light_state_t *state) {
 #if defined(LIGHT_HAS_ADDRESSABLE) && LIGHT_EFFECTS_BUILD
     if (light->is_addressable && light_effect_count() > 0) {
         state->effect = light_effect_name(light->effect);
+        state->effect_speed = light->effect_speed;
+        state->effect_intensity = light->effect_intensity;
+        state->hue2 = light->hue2;
+        state->saturation2 = light->sat2;
+        state->value2 = light->val2;
     }
 #endif
 
     if (light->has_color) {
+        state->hue = light->hue;
+        state->saturation = light->sat;
         if (light->color_mode) {
             light_color_hsv_to_rgb(light->hue, light->sat, 100, &state->color.r, &state->color.g,
                                    &state->color.b);

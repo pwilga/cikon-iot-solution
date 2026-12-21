@@ -344,15 +344,15 @@
       var pend = pendingLights[name], fresh = pend && (Date.now() - pend.ts < PENDING_TTL);
       var on = fresh && pend.patch.on != null ? pend.patch.on : !!raw.on;
       var v = fresh && pend.patch.v != null ? pend.patch.v : Math.max(1, Math.min(100, raw.v | 0));
-      var rgbKeys = ["r", "g", "b"].filter(function (k) { return raw[k] != null; });
+      // A color light reports h/s; its dots are r/g/b whatever tele carries for HA
+      var rgbKeys = raw.h != null ? ["r", "g", "b"] : [];
       var cwKeys = ["c", "w"].filter(function (k) { return raw[k] != null; });
       var allKeys = rgbKeys.concat(cwKeys);
-      // c/w first: they are either real scaled brightness (white mode) or exactly 0 (RGB mode).
-      // r/g/b in white mode is a decorative cct-only approximation and inflated, so the two
-      // groups must never be compared in one "take the largest" pass.
+      // c/w first: they are either real scaled brightness (white mode) or exactly 0 (color
+      // mode). A color dot is lit only for the exact color it sets, so any other color lights none
       var activeKey = fresh && pend.key
         ? pend.key
-        : (activeInGroup(raw, cwKeys) || activeInGroup(raw, rgbKeys));
+        : (activeInGroup(raw, cwKeys) || (raw.s === 100 && { 0: "r", 120: "g", 240: "b" }[raw.h]) || null);
       var tone = hasBrightness ? lightTone(allKeys, activeKey) : "#deb98c";
       card.querySelector(".light-toggle").setAttribute("aria-checked", on ? "true" : "false");
       card.querySelector(".light-track").style.background = on ? tone : "var(--track-off)";

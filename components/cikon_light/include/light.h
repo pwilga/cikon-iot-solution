@@ -78,6 +78,20 @@ typedef struct {
     //
     // The two halves treat `on` differently on purpose, and consumers are built against that.
     light_color_t color;
+
+    // The color as it is stored and commanded; meaningful when caps.has_color. Its value is
+    // `brightness` above
+    uint16_t hue;       // 0-359
+    uint8_t saturation; // 0-100
+
+    // Meaningful when caps.has_effects
+    uint8_t effect_speed;     // 0-100
+    uint8_t effect_intensity; // 0-100
+    // The second color the effects use. value2 is part of that color, how dark it is against
+    // the first, and not a brightness of its own: there is one, `brightness`
+    uint16_t hue2;       // 0-359
+    uint8_t saturation2; // 0-100
+    uint8_t value2;      // 0-100
 } light_state_t;
 
 bool light_get_state(size_t index, light_state_t *state);
