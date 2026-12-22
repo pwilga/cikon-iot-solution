@@ -351,9 +351,14 @@
     else { clearTimeout(lightTimer[name]); lightTimer[name] = setTimeout(send, 130); }
   }
 
+  function lightFxShow(root, k, value) {
+    root.querySelector(".fx-" + k + "-fill").style.width = value + "%";
+    root.querySelector(".fx-" + k + "-v").textContent = value + "%";
+  }
+
   // Effect, speed, intensity, and the color row with its Fg/Bg target, for a light with effects
   function buildLightFx(card, name) {
-    var ROW = "display:grid;grid-template-columns:72px 1fr 30px;align-items:center;gap:12px";
+    var ROW = "display:grid;grid-template-columns:72px 1fr 40px;align-items:center;gap:12px";
     var fx = document.createElement("div");
     fx.className = "light-dim";
     fx.style.cssText = "display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--muted)";
@@ -361,12 +366,16 @@
       '<div style="' + ROW + '"><span>Effect</span>' +
       '<select class="fx-effect" style="grid-column:2/4;font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:6px 8px"></select></div>' +
       ["speed", "intensity"].map(function (k) {
+        // The brightness bar made thin, so it looks the same in every browser
         return '<div style="' + ROW + '"><span>' + lightPretty(k) + '</span>' +
-          '<input type="range" min="0" max="100" class="fx-' + k + '" style="width:100%;margin:0;accent-color:var(--accent)">' +
-          '<span class="mono fx-' + k + '-v" style="text-align:right"></span></div>';
+          '<div style="position:relative;height:16px;display:flex;align-items:center">' +
+          '<div style="position:absolute;left:0;right:0;height:6px;border-radius:3px;background:var(--track-off)"></div>' +
+          '<div class="fx-' + k + '-fill" style="pointer-events:none;position:relative;height:6px;border-radius:3px;background:var(--accent);width:0%"></div>' +
+          '<input type="range" min="0" max="100" class="slider fx-' + k + '"></div>' +
+          '<span class="mono fx-' + k + '-v" style="font-weight:600;text-align:right"></span></div>';
       }).join("") +
-      '<div style="display:flex;align-items:center;gap:12px"><span style="width:72px;flex:none">Color</span>' +
-      '<span class="fx-pick" style="display:flex;gap:8px;padding-right:10px;border-right:1px solid var(--divider)"></span>' +
+      '<div style="display:grid;grid-template-columns:72px 1fr;align-items:center;gap:12px">' +
+      '<span class="fx-pick" style="display:flex;gap:8px"></span>' +
       '<span class="fx-colors" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>';
     card.appendChild(fx);
 
@@ -374,7 +383,7 @@
     sel.addEventListener("change", function () { setLightFx(name, "effect", sel.value); });
     ["speed", "intensity"].forEach(function (k) {
       var r = fx.querySelector(".fx-" + k);
-      r.addEventListener("input", function () { fx.querySelector(".fx-" + k + "-v").textContent = r.value; });
+      r.addEventListener("input", function () { lightFxShow(fx, k, r.value); });
       r.addEventListener("change", function () { setLightFx(name, k, parseInt(r.value, 10)); });
     });
     ["c1", "c2"].forEach(function (k) {
@@ -383,7 +392,7 @@
       p._target = k;
       p.textContent = k === "c1" ? "Fg" : "Bg";
       p.title = k === "c1" ? "Color 1" : "Color 2 (background)";
-      p.style.cssText = "width:24px;height:24px;border-radius:50%;border:none;padding:0;cursor:pointer;flex:none;transition:all .15s;font:inherit;font-size:11px;font-weight:700";
+      p.style.cssText = "width:28px;height:28px;border-radius:50%;border:none;padding:0;cursor:pointer;flex:none;transition:all .15s;font:inherit;font-size:12px;font-weight:700";
       p.addEventListener("click", function () { card._target = k; renderLightCards(); });
       fx.querySelector(".fx-pick").appendChild(p);
     });
@@ -536,7 +545,7 @@
     ["speed", "intensity"].forEach(function (k) {
       var r = card.querySelector(".fx-" + k);
       if (document.activeElement !== r && eff[k] != null) r.value = eff[k];
-      card.querySelector(".fx-" + k + "-v").textContent = r.value;
+      lightFxShow(card, k, r.value);
     });
 
     // Fg/Bg show the two colors: a preset's pastel, or the color softened when it is none of them.
