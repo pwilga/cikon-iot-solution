@@ -196,7 +196,7 @@ body {
 .light-dot.active {
   opacity: 1;
   transform: scale(1.08);
-  box-shadow: 0 0 0 2px var(--surface, #fffdfa), 0 0 0 4px var(--dot-c);
+  box-shadow: 0 0 0 2px var(--surface, #fffdfa), 0 0 0 4px var(--faint);
 }
 
 /* Tasks */

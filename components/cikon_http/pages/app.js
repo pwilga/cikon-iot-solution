@@ -218,12 +218,28 @@
     });
   }
 
-  // ---- Lights: fully data-driven from t.lights (names) + flat t[name] = {on,v,r?,g?,b?,c?,w?} ----
+  // ---- Lights: fully data-driven from t.lights (names) + flat t[name] = {on,v,h?,s?,c?,w?,effect?,...} ----
+  // r/g/b in tele are for HA only; the page reads h/s (color 1) and h2/s2/v2 (color 2)
   var lightKeysBuilt = "";  // signature of the currently-built card set
-  var pendingLights = {};   // name -> { ts, group?, key?, patch:{on?,v?} } — optimistic overrides for ~4s
+  // name -> { ts, key?, patch:{on?,v?,h?,s?,effect?,speed?,intensity?,h2?,s2?,v2?} } — optimistic overrides
+  var pendingLights = {};
   var lightLast = {}, lightTimer = {};
-  var DOT_COLOR = { r: "#cf8f86", g: "#8fb88a", b: "#6f8fd6", c: "#f7f5f0", w: "#deb98c" };
-  var DOT_LABEL = { r: "Red", g: "Green", b: "Blue", c: "Cold white", w: "Warm white" };
+  var DOT_COLOR = { c: "#f7f5f0", w: "#deb98c" };
+  var DOT_LABEL = { c: "Cold white", w: "Warm white" };
+  // The preset colors: the pastel the circle shows (c) and the full h/s it sets on the light. A
+  // color picked elsewhere (HA) that is none of these selects no circle
+  var LIGHT_COLORS = [
+    { k: "red", c: "#cf8f86", h: 0, s: 100 },
+    { k: "orange", c: "#dca878", h: 30, s: 100 },
+    { k: "yellow", c: "#e3cd7f", h: 50, s: 100 },
+    { k: "green", c: "#8fb88a", h: 120, s: 100 },
+    { k: "blue", c: "#6f8fd6", h: 240, s: 100 },
+    { k: "white", c: "#f7f5f0", h: 0, s: 0 }
+  ];
+  // Color 2 only: no background
+  var LIGHT_BLACK = { k: "black", c: "#3b3632", h: 0, s: 0 };
+  // Effect names, one list for every light, fetched once from /tele/light_effects
+  var effectNames = null, effectNamesLoading = false;
 
   function lightPretty(k) {
     return k.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
@@ -233,10 +249,45 @@
     keys.forEach(function (k) { if (raw[k] != null && raw[k] > bestV) { bestV = raw[k]; best = k; } });
     return bestV > 0 ? best : null;
   }
-  function lightTone(allKeys, activeKey) {
-    if (activeKey) return DOT_COLOR[activeKey];
-    if (allKeys.length === 1) return DOT_COLOR[allKeys[0]];
-    return "var(--accent)";
+  function lightColorByKey(k) {
+    return k === "black" ? LIGHT_BLACK : LIGHT_COLORS.filter(function (c) { return c.k === k; })[0];
+  }
+  // The preset an h/s matches exactly; white matches any hue
+  function lightColorKey(h, s) {
+    if (s === 0) return "white";
+    var m = LIGHT_COLORS.filter(function (c) { return c.s === s && c.h === h; })[0];
+    return m ? m.k : null;
+  }
+  // Only for the two Fg/Bg circles, which show a color matching no preset softened, at half
+  // saturation, to sit with the pastel presets
+  function hsvToHex(h, s, v) {
+    s /= 100; v /= 100;
+    var f = function (n) { var k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return "#" + [f(5), f(3), f(1)].map(function (x) { return ("0" + Math.round(x * 255).toString(16)).slice(-2); }).join("");
+  }
+  function hexIsLight(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150;
+  }
+  function loadEffectNames() {
+    if (effectNames || effectNamesLoading) return;
+    effectNamesLoading = true;
+    var part = {};
+    loadOnDemand(part, "light_effects").then(function () {
+      effectNamesLoading = false;
+      if (Array.isArray(part.light_effects)) { effectNames = part.light_effects; renderLightCards(); }
+    });
+  }
+  // A preset circle in the .light-dot look: dimmed unless selected (class "active")
+  function lightSwatch(col, size) {
+    var b = document.createElement("button");
+    b.title = lightPretty(col.k);
+    b.className = "light-dot";
+    b._k = col.k;
+    // White and black get an outline so they show on the light and the dark theme alike
+    var outline = col.k === "white" || col.k === "black";
+    b.style.cssText = "width:" + size + "px;height:" + size + "px;border-radius:50%;border:" + (outline ? "1px solid var(--faint)" : "none") + ";cursor:pointer;padding:0;flex:none;transition:all .15s;background:" + col.c;
+    return b;
   }
   function lightPost(name, payload) {
     var body = {}; body[name] = payload;
@@ -253,7 +304,6 @@
     var prevFresh = prev && (Date.now() - prev.ts < PENDING_TTL);
     pendingLights[name] = {
       ts: Date.now(),
-      group: fields.group !== undefined ? fields.group : (prevFresh ? prev.group : undefined),
       key: fields.key !== undefined ? fields.key : (prevFresh ? prev.key : undefined),
       patch: Object.assign({}, prevFresh ? prev.patch : {}, fields.patch)
     };
@@ -263,16 +313,33 @@
     renderLightCards();
     lightPost(name, { on: nextOn });
   }
-  function setLightColor(name, key, group) {
+  // The cold/warm white dots: key is "c" or "w"
+  function setLightWhite(name, key) {
     var v = effectiveLightV(name) || 100;
-    var payload = key === "r" ? { h: 0, s: 100, v: v, on: true }
-      : key === "g" ? { h: 120, s: 100, v: v, on: true }
-      : key === "b" ? { h: 240, s: 100, v: v, on: true }
-      : key === "c" ? { cct: 100, v: v, on: true }
-      : { cct: 0, v: v, on: true };
-    mergePendingLight(name, { group: group, key: key, patch: { on: true } });
+    mergePendingLight(name, { key: key, patch: { on: true } });
     renderLightCards();
-    lightPost(name, payload);
+    lightPost(name, { cct: key === "c" ? 100 : 0, v: v, on: true });
+  }
+  // Color 1 from a preset. c/w go to 0 in the pending patch so white mode stops showing at once
+  function setLightColor(name, col) {
+    var v = effectiveLightV(name) || 100;
+    mergePendingLight(name, { key: "", patch: { on: true, h: col.h, s: col.s, c: 0, w: 0 } });
+    renderLightCards();
+    lightPost(name, { h: col.h, s: col.s, v: v, on: true });
+  }
+  // Color 2 from a preset: a preset at full value, black for none
+  function setLightColor2(name, col) {
+    var p = { h2: col.h, s2: col.s, v2: col.k === "black" ? 0 : 100 };
+    mergePendingLight(name, { patch: p });
+    renderLightCards();
+    lightPost(name, p);
+  }
+  // effect, speed or intensity
+  function setLightFx(name, key, value) {
+    var p = {}; p[key] = value;
+    mergePendingLight(name, { patch: p });
+    renderLightCards();
+    lightPost(name, p);
   }
   function setLightValue(name, v) {
     v = Math.max(1, Math.min(100, v | 0));
@@ -282,6 +349,52 @@
     var send = function () { lightLast[name] = Date.now(); lightPost(name, { v: v, on: true }); };
     if (now - (lightLast[name] || 0) > 120) send();
     else { clearTimeout(lightTimer[name]); lightTimer[name] = setTimeout(send, 130); }
+  }
+
+  // Effect, speed, intensity, and the color row with its Fg/Bg target, for a light with effects
+  function buildLightFx(card, name) {
+    var ROW = "display:grid;grid-template-columns:72px 1fr 30px;align-items:center;gap:12px";
+    var fx = document.createElement("div");
+    fx.className = "light-dim";
+    fx.style.cssText = "display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--muted)";
+    fx.innerHTML =
+      '<div style="' + ROW + '"><span>Effect</span>' +
+      '<select class="fx-effect" style="grid-column:2/4;font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:6px 8px"></select></div>' +
+      ["speed", "intensity"].map(function (k) {
+        return '<div style="' + ROW + '"><span>' + lightPretty(k) + '</span>' +
+          '<input type="range" min="0" max="100" class="fx-' + k + '" style="width:100%;margin:0;accent-color:var(--accent)">' +
+          '<span class="mono fx-' + k + '-v" style="text-align:right"></span></div>';
+      }).join("") +
+      '<div style="display:flex;align-items:center;gap:12px"><span style="width:72px;flex:none">Color</span>' +
+      '<span class="fx-pick" style="display:flex;gap:8px;padding-right:10px;border-right:1px solid var(--divider)"></span>' +
+      '<span class="fx-colors" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>';
+    card.appendChild(fx);
+
+    var sel = fx.querySelector(".fx-effect");
+    sel.addEventListener("change", function () { setLightFx(name, "effect", sel.value); });
+    ["speed", "intensity"].forEach(function (k) {
+      var r = fx.querySelector(".fx-" + k);
+      r.addEventListener("input", function () { fx.querySelector(".fx-" + k + "-v").textContent = r.value; });
+      r.addEventListener("change", function () { setLightFx(name, k, parseInt(r.value, 10)); });
+    });
+    ["c1", "c2"].forEach(function (k) {
+      var p = document.createElement("button");
+      p.className = "light-dot fx-target";
+      p._target = k;
+      p.textContent = k === "c1" ? "Fg" : "Bg";
+      p.title = k === "c1" ? "Color 1" : "Color 2 (background)";
+      p.style.cssText = "width:24px;height:24px;border-radius:50%;border:none;padding:0;cursor:pointer;flex:none;transition:all .15s;font:inherit;font-size:11px;font-weight:700";
+      p.addEventListener("click", function () { card._target = k; renderLightCards(); });
+      fx.querySelector(".fx-pick").appendChild(p);
+    });
+    LIGHT_COLORS.concat([LIGHT_BLACK]).forEach(function (col) {
+      var b = lightSwatch(col, 18);
+      b.addEventListener("click", function () {
+        if (card._target === "c2") setLightColor2(name, col);
+        else if (col.k !== "black") setLightColor(name, col);   // black is color 2 only
+      });
+      fx.querySelector(".fx-colors").appendChild(b);
+    });
   }
 
   function buildLightCards(names, t) {
@@ -312,6 +425,9 @@
         '</div>';
       card._name = name;
       card._hasBrightness = (t[name] || {}).v != null;
+      card._hasFx = (t[name] || {}).effect != null;
+      card._target = "c1";   // which color the preset row sets: c1 (Fg) or c2 (Bg)
+      if (card._hasFx) buildLightFx(card, name);
       [].forEach.call(card.querySelectorAll(".light-dim"), function (el) { el.hidden = !card._hasBrightness; });
       card.querySelector(".light-onoff").hidden = card._hasBrightness;
       card.querySelector(".row-title").textContent = lightPretty(name);
@@ -342,18 +458,19 @@
       var name = card._name, raw = t[name] || {};
       var hasBrightness = card._hasBrightness;
       var pend = pendingLights[name], fresh = pend && (Date.now() - pend.ts < PENDING_TTL);
-      var on = fresh && pend.patch.on != null ? pend.patch.on : !!raw.on;
-      var v = fresh && pend.patch.v != null ? pend.patch.v : Math.max(1, Math.min(100, raw.v | 0));
-      // A color light reports h/s; its dots are r/g/b whatever tele carries for HA
-      var rgbKeys = raw.h != null ? ["r", "g", "b"] : [];
+      var eff = Object.assign({}, raw, fresh ? pend.patch : {});   // tele with the pending changes on top
+      var on = !!eff.on;
+      var v = Math.max(1, Math.min(100, eff.v | 0));
+      var hasColor = raw.h != null;
       var cwKeys = ["c", "w"].filter(function (k) { return raw[k] != null; });
-      var allKeys = rgbKeys.concat(cwKeys);
-      // c/w first: they are either real scaled brightness (white mode) or exactly 0 (color
-      // mode). A color dot is lit only for the exact color it sets, so any other color lights none
-      var activeKey = fresh && pend.key
-        ? pend.key
-        : (activeInGroup(raw, cwKeys) || (raw.s === 100 && { 0: "r", 120: "g", 240: "b" }[raw.h]) || null);
-      var tone = hasBrightness ? lightTone(allKeys, activeKey) : "#deb98c";
+      // c/w first: they are either real scaled brightness (white mode) or exactly 0 (color mode)
+      var whiteKey = fresh && pend.key != null ? pend.key : activeInGroup(eff, cwKeys);
+      var colorKey = whiteKey || !hasColor ? null : lightColorKey(eff.h, eff.s);
+      var tone = !hasBrightness ? "#deb98c"
+        : whiteKey ? DOT_COLOR[whiteKey]
+        : colorKey ? (colorKey === "white" ? DOT_COLOR.c : lightColorByKey(colorKey).c)
+        : !hasColor && cwKeys.length === 1 ? DOT_COLOR[cwKeys[0]]
+        : "var(--accent)";
       card.querySelector(".light-toggle").setAttribute("aria-checked", on ? "true" : "false");
       card.querySelector(".light-track").style.background = on ? tone : "var(--track-off)";
       card.querySelector(".knob").style.transform = "translateX(" + (on ? "16px" : "0px") + ")";
@@ -363,28 +480,84 @@
       card.querySelector(".light-fill").style.width = v + "%";
       var slider = card.querySelector(".slider");
       if (document.activeElement !== slider) slider.value = v;
-      [].forEach.call(card.querySelectorAll(".light-dim"), function (el) { el.style.opacity = on ? 1 : 0.5; });
-      var dots = card.querySelector(".light-dots");
+      // Off dims the controls and locks them: only the switch changes an off light
+      [].forEach.call(card.querySelectorAll(".light-dim"), function (el) {
+        el.style.opacity = on ? 1 : 0.5;
+        el.style.pointerEvents = on ? "" : "none";
+        [].forEach.call(el.querySelectorAll("input, select, button"), function (c) { c.disabled = !on; });
+      });
       if (!hasBrightness) return;
-      var dotKeys = allKeys.length < 2 ? [] : allKeys;
-      if (dots.childElementCount !== dotKeys.length || dots._sig !== dotKeys.join(",")) {
+
+      // Header: the color presets (a light with effects has them in its effects section
+      // instead) and the cold/warm white dots. A lone white channel needs no dot
+      var colorKeys = hasColor && !card._hasFx ? LIGHT_COLORS.map(function (c) { return c.k; }) : [];
+      var dotKeys = colorKeys.concat(hasColor || cwKeys.length > 1 ? cwKeys : []);
+      var dots = card.querySelector(".light-dots");
+      if (dots._sig !== dotKeys.join(",")) {
         dots.innerHTML = "";
         dots._sig = dotKeys.join(",");
-        dotKeys.forEach(function (k) {
+        colorKeys.forEach(function (k) {
+          var b = lightSwatch(lightColorByKey(k), 18);
+          b.addEventListener("click", function () { setLightColor(name, lightColorByKey(k)); });
+          dots.appendChild(b);
+        });
+        cwKeys.filter(function (k) { return dotKeys.indexOf(k) !== -1; }).forEach(function (k) {
           var dot = document.createElement("button");
           dot.title = DOT_LABEL[k];
           dot.className = "light-dot";
-          dot.style.cssText = "width:18px;height:18px;border-radius:50%;border:" + (k === "c" ? "1px solid var(--faint)" : "none") + ";cursor:pointer;padding:0;flex:none;background:" + DOT_COLOR[k] + ";--dot-c:" + DOT_COLOR[k] + ";transition:all .15s";
+          dot.style.cssText = "width:18px;height:18px;border-radius:50%;border:" + (k === "c" ? "1px solid var(--faint)" : "none") + ";cursor:pointer;padding:0;flex:none;background:" + DOT_COLOR[k] + ";transition:all .15s";
           dot._key = k;
-          dot.addEventListener("click", function () {
-            setLightColor(name, k, rgbKeys.indexOf(k) !== -1 ? "rgb" : "cw");
-          });
+          dot.addEventListener("click", function () { setLightWhite(name, k); });
           dots.appendChild(dot);
         });
       }
-      [].forEach.call(dots.children, function (dot) {
-        dot.classList.toggle("active", dot._key === activeKey);
+      [].forEach.call(dots.children, function (b) {
+        b.classList.toggle("active", b._k ? b._k === colorKey : b._key === whiteKey);
       });
+
+      if (card._hasFx) renderLightFx(card, eff, colorKey);
+    });
+  }
+
+  function renderLightFx(card, eff, colorKey) {
+    if (!effectNames && onDemand(state.tele, "light_effects")) loadEffectNames();
+    var sel = card.querySelector(".fx-effect");
+    var names = effectNames || [eff.effect];
+    if (sel._sig !== names.join(",")) {
+      sel.innerHTML = "";
+      sel._sig = names.join(",");
+      names.forEach(function (n) {
+        var o = document.createElement("option");
+        o.value = n; o.textContent = lightPretty(n);
+        sel.appendChild(o);
+      });
+    }
+    if (document.activeElement !== sel) sel.value = eff.effect;
+    ["speed", "intensity"].forEach(function (k) {
+      var r = card.querySelector(".fx-" + k);
+      if (document.activeElement !== r && eff[k] != null) r.value = eff[k];
+      card.querySelector(".fx-" + k + "-v").textContent = r.value;
+    });
+
+    // Fg/Bg show the two colors: a preset's pastel, or the color softened when it is none of them.
+    // The selected one is what the preset row sets
+    var key2 = !eff.v2 ? "black" : eff.v2 === 100 ? lightColorKey(eff.h2, eff.s2) : null;
+    var c1 = colorKey ? lightColorByKey(colorKey).c : hsvToHex(eff.h || 0, (eff.s || 0) / 2, 85);
+    var c2 = key2 ? lightColorByKey(key2).c : hsvToHex(eff.h2 || 0, (eff.s2 || 0) / 2, (eff.v2 || 0) * 0.85);
+    [].forEach.call(card.querySelectorAll(".fx-target"), function (p) {
+      var hex = p._target === "c1" ? c1 : c2;
+      p.style.background = hex;
+      p.style.color = hexIsLight(hex) ? "#3a3530" : "#fff";
+      p.style.border = hex === LIGHT_COLORS[5].c || hex === LIGHT_BLACK.c ? "1px solid var(--faint)" : "none";
+      p.classList.toggle("active", p._target === card._target);
+    });
+    var current = card._target === "c2" ? key2 : colorKey;
+    [].forEach.call(card.querySelectorAll(".fx-colors button"), function (b) {
+      b.classList.toggle("active", b._k === current);
+      // Black can't be picked while Fg is selected. Only ever set here, never cleared: the
+      // off lock in renderLightCards resets every control first
+      if (b._k === "black" && card._target === "c1") b.disabled = true;
+      if (b._k === "black") b.style.cursor = b.disabled ? "not-allowed" : "pointer";
     });
   }
 
