@@ -19,6 +19,11 @@ typedef enum {
     LIGHT_EFFECT_TWINKLE,
     LIGHT_EFFECT_METEOR,
     LIGHT_EFFECT_FLOW,
+    LIGHT_EFFECT_CANDLE_MULTI,
+    LIGHT_EFFECT_BLENDS,
+    LIGHT_EFFECT_FAIRYTWINKLE,
+    LIGHT_EFFECT_PALETTE,
+    LIGHT_EFFECT_RUNNING,
 } light_effect_t;
 
 // The effect registry: one row per effect, indexed by light_effect_t. Exposed as data rather
@@ -37,6 +42,9 @@ extern const size_t light_effect_table_size;
 // called once, after light_adapter_init() has finished setting up all addressable_handle
 // values (the task's own startup render needs them).
 void light_effects_task_start(void);
+
+// Zeroes the light's effect scratch state, buffer included, for a newly picked effect.
+void light_effects_reset_state(light_config_t *light);
 
 // Deletes the effects task if running. Must be called before any addressable_handle is
 // deleted, so the task never touches a freed handle.

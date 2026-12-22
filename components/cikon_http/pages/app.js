@@ -353,7 +353,7 @@
 
   function lightFxShow(root, k, value) {
     root.querySelector(".fx-" + k + "-fill").style.width = value + "%";
-    root.querySelector(".fx-" + k + "-v").textContent = value + "%";
+    root.querySelector(".fx-" + k + "-v").textContent = value;   // a slider position, not a percent
   }
 
   // Effect, speed, intensity, and the color row with its Fg/Bg target, for a light with effects
@@ -383,8 +383,25 @@
     sel.addEventListener("change", function () { setLightFx(name, "effect", sel.value); });
     ["speed", "intensity"].forEach(function (k) {
       var r = fx.querySelector(".fx-" + k);
+      var send = function (v) {
+        if (v === r._sent && Date.now() - r._sentTs < 500) return;   // a click fires both change and click
+        r._sent = v;
+        r._sentTs = Date.now();
+        setLightFx(name, k, v);
+      };
       r.addEventListener("input", function () { lightFxShow(fx, k, r.value); });
-      r.addEventListener("change", function () { setLightFx(name, k, parseInt(r.value, 10)); });
+      r.addEventListener("change", function () { send(parseInt(r.value, 10)); });
+      // A trackpad tap in Safari does not always move a range, so when the browser left it where it
+      // was, take the value from where the tap landed
+      r.addEventListener("pointerdown", function () { r._down = r.value; });
+      r.addEventListener("click", function (e) {
+        var b = r.getBoundingClientRect();
+        var v = r.value !== r._down ? parseInt(r.value, 10)
+          : Math.max(0, Math.min(100, Math.round((e.clientX - b.left) / b.width * 100)));
+        r.value = v;
+        lightFxShow(fx, k, v);
+        send(v);
+      });
     });
     ["c1", "c2"].forEach(function (k) {
       var p = document.createElement("button");

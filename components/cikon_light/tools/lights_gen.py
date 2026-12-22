@@ -240,7 +240,10 @@ def emit_header(lights, has_addressable, max_leds, source):
         f"#define LIGHT_COUNT {len(lights)}",
     ]
     if has_addressable:
-        lines += ["", f"#define LIGHT_EFFECTS_MAX_LEDS {max_leds}"]
+        addressable_count = sum(1 for light in lights if light["is_addressable"])
+        lines += ["",
+                  f"#define LIGHT_EFFECTS_MAX_LEDS {max_leds}",
+                  f"#define LIGHT_ADDRESSABLE_COUNT {addressable_count}"]
 
     # The adapter registers one command and one Home Assistant entity per light. A command
     # handler takes only its JSON argument (command_handler_t in cmnd.h), so each light needs a

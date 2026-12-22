@@ -54,8 +54,10 @@ typedef struct __attribute__((packed)) {
     uint16_t hue;
     uint16_t cct;
     // Zero in a build without effects. The layout is the same in both, so turning effects on
-    // or off in a build keeps the saved color
-    uint8_t effect;
+    // or off in a build keeps the saved color.
+    // The effect by name, so adding or reordering effects keeps it; a name no longer in the
+    // list comes back as solid. Fits the longest name, washing_machine
+    char effect[16];
     uint8_t effect_speed;
     uint8_t effect_intensity;
     uint16_t hue2;
@@ -415,7 +417,7 @@ esp_err_t light_apply_change(size_t index, const light_state_change_t *change) {
                 if ((uint8_t)new_effect != light->effect) {
                     // Prevents stale state (e.g. android's bar position, fire's heat array)
                     // from leaking into whichever effect gets picked next.
-                    memset(&light->fx_state, 0, sizeof(light->fx_state));
+                    light_effects_reset_state(light);
                 }
                 light->effect = (uint8_t)new_effect;
             } else {
@@ -487,7 +489,7 @@ void light_save_state(void) {
         current[i].hue = lights[i].hue;
         current[i].cct = lights[i].cct;
 #if LIGHT_EFFECTS_BUILD
-        current[i].effect = lights[i].effect;
+        strlcpy(current[i].effect, light_effect_name(lights[i].effect), sizeof(current[i].effect));
         current[i].effect_speed = lights[i].effect_speed;
         current[i].effect_intensity = lights[i].effect_intensity;
         current[i].hue2 = lights[i].hue2;
@@ -542,8 +544,9 @@ static void light_restore_state(void) {
             lights[i].hue = saved[i].hue;
             lights[i].cct = saved[i].cct;
 #if LIGHT_EFFECTS_BUILD
-            // An effect saved by a build with a longer list falls back to solid
-            lights[i].effect = saved[i].effect < light_effect_count() ? saved[i].effect : 0;
+            saved[i].effect[sizeof(saved[i].effect) - 1] = '\0';
+            int8_t effect = light_effect_index(saved[i].effect);
+            lights[i].effect = effect >= 0 ? (uint8_t)effect : LIGHT_EFFECT_NONE;
             lights[i].effect_speed = saved[i].effect_speed;
             lights[i].effect_intensity = saved[i].effect_intensity;
             lights[i].hue2 = saved[i].hue2;

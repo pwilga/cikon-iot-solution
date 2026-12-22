@@ -60,19 +60,30 @@ static void light_effects_task(void *arg) {
     }
 }
 
+static uint8_t light_effects_buffers[LIGHT_ADDRESSABLE_COUNT]
+                                    [LIGHT_EFFECTS_PLANES * LIGHT_EFFECTS_MAX_LEDS];
+
+void light_effects_reset_state(light_config_t *light) {
+    uint8_t *buf = light->fx_state.buf;
+    memset(&light->fx_state, 0, sizeof(light->fx_state));
+    light->fx_state.buf = buf;
+    if (buf) {
+        memset(buf, 0, sizeof(light_effects_buffers[0]));
+    }
+}
+
 void light_effects_task_start(void) {
     if (s_task_handle) {
         return;
     }
 
-    bool any_addressable = false;
+    int addressable = 0;
     for (int i = 0; i < LIGHT_COUNT; i++) {
         if (lights[i].is_addressable) {
-            any_addressable = true;
-            break;
+            lights[i].fx_state.buf = light_effects_buffers[addressable++];
         }
     }
-    if (!any_addressable) {
+    if (addressable == 0) {
         return;
     }
 
@@ -101,6 +112,20 @@ void light_effects_notify(void) {
 // this line needs to change.
 // ============================================================================================
 
+// Moves the effect's position on by the time since the previous frame times rate, so a speed
+// change alters only the pace and the animation goes on from where it is. fx_state.data0 is the
+// previous frame's time, fx_state.step the position. The time is capped so that after a pause
+// (light off, the first frame of an effect) the animation resumes where it stood.
+static uint32_t light_effects_advance(light_effect_state_t *st, uint32_t now_ms, uint32_t rate) {
+    uint32_t dt = now_ms - st->data0;
+    if (dt > 100) {
+        dt = 100;
+    }
+    st->data0 = now_ms;
+    st->step += dt * rate;
+    return st->step;
+}
+
 // "solid" - static fill, no animation. Also the fallback for an unrecognized effect id.
 static void effect_solid(light_config_t *light, uint32_t now_ms) {
     (void)now_ms;
@@ -110,13 +135,14 @@ static void effect_solid(light_config_t *light, uint32_t now_ms) {
                            light->val);
 }
 
-// Square-wave brightness (WLED mode_blink_rainbow), driven off an absolute timestamp so
-// there's no per-frame phase state to keep in light_config_t. Ignores the light's configured
-// hue/sat - like WLED's rainbow variant, the "on" color rotates through the wheel instead.
+// Square-wave brightness (WLED mode_blink_rainbow). Ignores the light's configured hue/sat -
+// like WLED's rainbow variant, the "on" color rotates through the wheel instead.
 static void effect_blink(light_config_t *light, uint32_t now_ms) {
 
     uint32_t cycle_ms = 200 + (uint32_t)(100 - light->effect_speed) * 18;
-    uint8_t level = ((now_ms % cycle_ms) < cycle_ms / 2) ? 100 : 0;
+    // One cycle is 1 << 24 steps of the position
+    uint32_t phase = light_effects_advance(&light->fx_state, now_ms, (1u << 24) / cycle_ms);
+    uint8_t level = ((phase & 0xFFFFFF) < (1u << 23)) ? 100 : 0;
     uint16_t hue = (uint16_t)((now_ms / 20) % 360);
     light_color_t color = {0};
 
@@ -131,9 +157,11 @@ static void effect_blink(light_config_t *light, uint32_t now_ms) {
 // floor (never fully black) the rest of the time - not a plain sine over 0-100.
 static void effect_breathe(light_config_t *light, uint32_t now_ms) {
 
-    float period_ms = 900.0f + (float)(100 - light->effect_speed) * 60.0f;
-    float t = fmodf((float)now_ms, period_ms) / period_ms; // 0..1 over one cycle
-    float pulse_phase = t * 4.0f;                          // pulse occupies t in [0, 0.25)
+    uint32_t period_ms = 900 + (uint32_t)(100 - light->effect_speed) * 60;
+    // One cycle is 1 << 24 steps of the position
+    uint32_t phase = light_effects_advance(&light->fx_state, now_ms, (1u << 24) / period_ms);
+    float t = (float)(phase & 0xFFFFFF) / (float)(1u << 24); // 0..1 over one cycle
+    float pulse_phase = t * 4.0f;                            // pulse occupies t in [0, 0.25)
     float shape = 0.0f;
 
     if (pulse_phase < 1.0f) {
@@ -161,7 +189,8 @@ static void effect_breathe(light_config_t *light, uint32_t now_ms) {
 static void effect_rainbow(light_config_t *light, uint32_t now_ms) {
 
     uint16_t wled_speed = (uint16_t)light->effect_speed * 255 / 100;
-    uint32_t counter = (now_ms * ((wled_speed >> 2) + 2)) & 0xFFFF;
+    uint32_t counter =
+        light_effects_advance(&light->fx_state, now_ms, (wled_speed >> 2) + 2) & 0xFFFF;
     uint16_t hue = (uint16_t)((counter >> 8) * 360 / 256);
     light_color_t color = {0};
 
@@ -229,36 +258,45 @@ static uint8_t lerp8(uint8_t a, uint8_t b, uint8_t t) {
     return (uint8_t)(a + (((int16_t)b - a) * t) / 255);
 }
 
+// The two colors of a two-color blend. Both, and the blend between them, stay in plain sRGB at
+// full output; the light's own level reaches them once, per pixel, in the output stage. val2 is
+// what separates the two levels, and it is a share of the main color rather than an absolute
+// level, so dimming the light dims color2 with it (see light_internal.h for why
+// hue2/sat2/val2 aren't inherently "background").
+static void light_effects_blend_colors(const light_config_t *light, light_color_t *c1,
+                                       light_color_t *c2) {
+    light_color_hsv_to_rgb(light->hue, light->sat, 100, &c1->r, &c1->g, &c1->b);
+
+    // val2 is baked into color2 as an sRGB level, which is exactly what it means: color2 sits
+    // at that fraction of the main color, and the light's level then scales both together.
+    light_color_hsv_to_rgb(light->hue2, light->sat2, light->val2, &c2->r, &c2->g, &c2->b);
+}
+
+// One pixel between color2 (level 0) and the main color (level 255)
+static void light_effects_set_blend_pixel(light_config_t *light, uint16_t i, light_color_t c1,
+                                          light_color_t c2, uint8_t level) {
+    light_color_t color = {
+        .r = lerp8(c2.r, c1.r, level),
+        .g = lerp8(c2.g, c1.g, level),
+        .b = lerp8(c2.b, c1.b, level),
+    };
+    light_addressable_set_pixel(light->addressable_handle, i, light->channels[0].has_white_channel,
+                                color, light->val);
+}
+
 // Renders fx_state.buf as a two-color blend: per pixel, 0 picks color2 and 255 the main color.
-// Both colors, and the blend between them, stay in plain sRGB at full output; the light's own
-// level reaches them once, per pixel, in the output stage. val2 is what separates the two
-// levels, and it is a share of the main color rather than an absolute level, so dimming the
-// light dims color2 with it (see light_internal.h for why hue2/sat2/val2 aren't inherently
-// "background").
 static void light_effects_render_blend(light_config_t *light) {
     uint16_t led_count =
         light->channels[0].led_count; // addressable lights have exactly one channel
-    bool has_white = light->channels[0].has_white_channel;
     const uint8_t *buf = light->fx_state.buf;
     uint16_t buf_led_count =
         led_count > LIGHT_EFFECTS_MAX_LEDS ? LIGHT_EFFECTS_MAX_LEDS : led_count;
 
-    uint8_t r1, g1, b1;
-    light_color_hsv_to_rgb(light->hue, light->sat, 100, &r1, &g1, &b1);
-
-    // val2 is baked into color2 as an sRGB level, which is exactly what it means: color2 sits
-    // at that fraction of the main color, and the light's level then scales both together.
-    uint8_t r2, g2, b2;
-    light_color_hsv_to_rgb(light->hue2, light->sat2, light->val2, &r2, &g2, &b2);
+    light_color_t c1, c2;
+    light_effects_blend_colors(light, &c1, &c2);
 
     for (uint16_t i = 0; i < led_count; i++) {
-        uint8_t level = i < buf_led_count ? buf[i] : 0;
-        light_color_t color = {
-            .r = lerp8(r2, r1, level),
-            .g = lerp8(g2, g1, level),
-            .b = lerp8(b2, b1, level),
-        };
-        light_addressable_set_pixel(light->addressable_handle, i, has_white, color, light->val);
+        light_effects_set_blend_pixel(light, i, c1, c2, i < buf_led_count ? buf[i] : 0);
     }
 }
 
@@ -295,12 +333,19 @@ static void effect_android(light_config_t *light, uint32_t now_ms) {
     uint16_t size = st->aux1 >> 1;
     bool shrinking = st->aux1 & 0x01;
 
-    if ((int32_t)(now_ms - st->step) >= 0) {
-        uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
-        st->step = now_ms + 3 + ((8u * (uint32_t)(255 - wled_speed)) / led_count);
+    uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+    uint32_t interval_ms = 3 + ((8u * (uint32_t)(255 - wled_speed)) / led_count);
+    uint16_t wled_intensity = light_effects_wled_scale(light->effect_intensity);
+    uint16_t max_size = (uint16_t)((uint32_t)wled_intensity * led_count / 255);
 
-        uint16_t wled_intensity = light_effects_wled_scale(light->effect_intensity);
-        uint16_t max_size = (uint16_t)((uint32_t)wled_intensity * led_count / 255);
+    // On a long strip a step is shorter than a frame, so a frame takes every step that is due.
+    // After a pause the steps start again from now instead of racing through the backlog.
+    if ((int32_t)(now_ms - st->step) > 100) {
+        st->step = now_ms;
+    }
+    while ((int32_t)(now_ms - st->step) >= 0) {
+        st->step += interval_ms;
+
         if (size > max_size) {
             shrinking = true;
         } else if (size < 2) {
@@ -521,10 +566,8 @@ static void effect_flow(light_config_t *light, uint32_t now_ms) {
     bool has_white = light->channels[0].has_white_channel;
 
     uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
-    uint32_t counter = 0;
-    if (wled_speed != 0) {
-        counter = (now_ms * ((wled_speed >> 2) + 1)) >> 8;
-    }
+    uint32_t rate = wled_speed != 0 ? (wled_speed >> 2) + 1 : 0;
+    uint32_t counter = light_effects_advance(&light->fx_state, now_ms, rate) >> 8;
 
     int max_zones = led_count / 6; // a zone needs about six LEDs before it reads as one
     int zones = (light_effects_wled_scale(light->effect_intensity) * max_zones) >> 8;
@@ -556,6 +599,263 @@ static void effect_flow(light_config_t *light, uint32_t now_ms) {
     }
 }
 
+// WLED hw_random8(lim): a random value below lim, 0 when lim is 0.
+static uint8_t light_effects_random8(uint32_t lim) {
+    return (uint8_t)(((esp_random() & 0xFF) * lim) >> 8);
+}
+
+// FastLED scale8, in the FASTLED_SCALE8_FIXED form WLED builds with.
+static uint8_t light_effects_scale8(uint8_t i, uint8_t scale) {
+    return (uint8_t)(((uint16_t)i * (1 + (uint16_t)scale)) >> 8);
+}
+
+// FastLED quadwave8: ease8InOutQuad(triwave8(in)).
+static uint8_t light_effects_quadwave8(uint8_t in) {
+    uint8_t tri = (uint8_t)(((in & 0x80) ? (uint8_t)(255 - in) : in) << 1);
+    uint8_t j = (tri & 0x80) ? (uint8_t)(255 - tri) : tri;
+    uint8_t jj2 = (uint8_t)(light_effects_scale8(j, j) << 1);
+    return (tri & 0x80) ? (uint8_t)(255 - jj2) : jj2;
+}
+
+// WLED gamma8 at its default gamma of 2.2, as a table: a powf per LED and frame is too slow
+// on a chip without an FPU, like the S2.
+static const uint8_t light_effects_gamma_table[256] = {
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   1,   1,   1,
+    1,   1,   1,   1,   1,   1,   2,   2,   2,   2,   2,   2,   2,   3,   3,   3,   3,   3,   4,
+    4,   4,   4,   5,   5,   5,   5,   6,   6,   6,   6,   7,   7,   7,   8,   8,   8,   9,   9,
+    9,   10,  10,  11,  11,  11,  12,  12,  13,  13,  13,  14,  14,  15,  15,  16,  16,  17,  17,
+    18,  18,  19,  19,  20,  20,  21,  22,  22,  23,  23,  24,  25,  25,  26,  26,  27,  28,  28,
+    29,  30,  30,  31,  32,  33,  33,  34,  35,  35,  36,  37,  38,  39,  39,  40,  41,  42,  43,
+    43,  44,  45,  46,  47,  48,  49,  49,  50,  51,  52,  53,  54,  55,  56,  57,  58,  59,  60,
+    61,  62,  63,  64,  65,  66,  67,  68,  69,  70,  71,  73,  74,  75,  76,  77,  78,  79,  81,
+    82,  83,  84,  85,  87,  88,  89,  90,  91,  93,  94,  95,  97,  98,  99,  100, 102, 103, 105,
+    106, 107, 109, 110, 111, 113, 114, 116, 117, 119, 120, 121, 123, 124, 126, 127, 129, 130, 132,
+    133, 135, 137, 138, 140, 141, 143, 145, 146, 148, 149, 151, 153, 154, 156, 158, 159, 161, 163,
+    165, 166, 168, 170, 172, 173, 175, 177, 179, 181, 182, 184, 186, 188, 190, 192, 194, 196, 197,
+    199, 201, 203, 205, 207, 209, 211, 213, 215, 217, 219, 221, 223, 225, 227, 229, 231, 234, 236,
+    238, 240, 242, 244, 246, 248, 251, 253, 255,
+};
+
+static uint16_t light_effects_buf_led_count(const light_config_t *light) {
+    uint16_t led_count = light->channels[0].led_count;
+    return led_count > LIGHT_EFFECTS_MAX_LEDS ? LIGHT_EFFECTS_MAX_LEDS : led_count;
+}
+
+// Ported from WLED's candle(true), mode_candle_multi: every LED flickers on its own, fading
+// towards a random target and picking a new one once it gets there. Colored as WLED draws it with
+// its Default palette, color 1 over color 2. Plane 0 is each LED's level, plane 1 its target and
+// plane 2 its fade step (WLED's candleData, LED 0 kept like the others instead of in SEGENV);
+// fx_state.data0 is the last update's time.
+static void effect_candle_multi(light_config_t *light, uint32_t now_ms) {
+    light_effect_state_t *st = &light->fx_state;
+    uint16_t led_count = light_effects_buf_led_count(light);
+    uint8_t *level = st->buf;
+    uint8_t *target = st->buf + LIGHT_EFFECTS_MAX_LEDS;
+    uint8_t *fade_step = st->buf + 2 * LIGHT_EFFECTS_MAX_LEDS;
+
+    // WLED moves the flicker at its fixed 42 FPS (FRAMETIME_FIXED), which the speed steps
+    // below are tuned for
+    if (now_ms - st->data0 >= 1000 / 42) {
+        st->data0 = now_ms;
+
+        uint16_t valrange = light_effects_wled_scale(light->effect_intensity);
+        uint16_t rndval = valrange >> 1;
+        uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+        uint8_t speed_factor = 4;
+        if (wled_speed > 252) {
+            speed_factor = 1;
+        } else if (wled_speed > 99) {
+            speed_factor = 2;
+        } else if (wled_speed > 49) {
+            speed_factor = 3;
+        }
+
+        for (uint16_t i = 0; i < led_count; i++) {
+            unsigned s = level[i];
+            unsigned s_target = target[i];
+            unsigned step = fade_step[i];
+            if (step == 0) {
+                s = 128;
+                s_target = 130 + light_effects_random8(4);
+                step = 1;
+            }
+
+            bool new_target = false;
+            if (s_target > s) {
+                s = qadd8((uint8_t)s, (uint8_t)step);
+                new_target = s >= s_target;
+            } else {
+                s = qsub8((uint8_t)s, (uint8_t)step);
+                new_target = s <= s_target;
+            }
+
+            if (new_target) {
+                s_target = light_effects_random8(rndval) + light_effects_random8(rndval);
+                if (s_target < (rndval >> 1)) {
+                    s_target = (rndval >> 1) + light_effects_random8(rndval);
+                }
+                s_target += 255 - valrange;
+                unsigned dif = s_target > s ? s_target - s : s - s_target;
+                step = dif >> speed_factor;
+                if (step == 0) {
+                    step = 1;
+                }
+            }
+
+            level[i] = (uint8_t)s;
+            target[i] = (uint8_t)s_target;
+            fade_step[i] = (uint8_t)step;
+        }
+    }
+
+    light_effects_render_blend(light);
+}
+
+// Ported from WLED's mode_blends: every LED drifts towards its own moving spot on the palette, so
+// the colors melt into one another. The palette is Rainbow, as in Flow. Planes 0-2 are each LED's
+// current color; like WLED it keeps at most 255 and repeats them along a longer strip.
+static void effect_blends(light_config_t *light, uint32_t now_ms) {
+    light_effect_state_t *st = &light->fx_state;
+    uint16_t led_count = light->channels[0].led_count;
+    bool has_white = light->channels[0].has_white_channel;
+    uint16_t pixel_len = light_effects_buf_led_count(light);
+    if (pixel_len > 255) {
+        pixel_len = 255;
+    }
+    if (pixel_len == 0) {
+        return;
+    }
+    uint8_t *r = st->buf;
+    uint8_t *g = st->buf + LIGHT_EFFECTS_MAX_LEDS;
+    uint8_t *b = st->buf + 2 * LIGHT_EFFECTS_MAX_LEDS;
+
+    uint8_t blend_speed =
+        (uint8_t)(10 + light_effects_wled_scale(light->effect_intensity) * (128 - 10) / 255);
+    uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+    uint32_t shift = light_effects_advance(st, now_ms, (wled_speed >> 3) + 1) >> 8;
+
+    for (uint16_t i = 0; i < pixel_len; i++) {
+        light_color_t pal =
+            rainbow_at((uint8_t)(shift + light_effects_quadwave8((uint8_t)((i + 1) * 16))));
+        r[i] = lerp8(r[i], pal.r, blend_speed);
+        g[i] = lerp8(g[i], pal.g, blend_speed);
+        b[i] = lerp8(b[i], pal.b, blend_speed);
+        shift += 3;
+    }
+
+    for (uint16_t i = 0; i < led_count; i++) {
+        uint16_t o = i % pixel_len;
+        light_color_t color = {.r = r[o], .g = g[o], .b = b[o]};
+        light_addressable_set_pixel(light->addressable_handle, i, has_white, color, light->val);
+    }
+}
+
+// Ported from WLED's mode_fairytwinkle: every LED is lit and now and then fades out and back in on
+// its own random timer. Colored as WLED draws it with its Default palette, color 1 over color 2,
+// where WLED's per-LED palette pick has nothing to choose, so it is left out. Planes 0-1 are each
+// LED's state start (WLED's Flasher.stateStart), plane 2 its duration in 100 ms and plane 3
+// whether it is on.
+static void effect_fairytwinkle(light_config_t *light, uint32_t now_ms) {
+    light_effect_state_t *st = &light->fx_state;
+    uint16_t led_count = light_effects_buf_led_count(light);
+    uint8_t *start_lo = st->buf;
+    uint8_t *start_hi = st->buf + LIGHT_EFFECTS_MAX_LEDS;
+    uint8_t *dur = st->buf + 2 * LIGHT_EFFECTS_MAX_LEDS;
+    uint8_t *on = st->buf + 3 * LIGHT_EFFECTS_MAX_LEDS;
+    uint16_t now16 = (uint16_t)(now_ms & 0xFFFF);
+
+    uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+    uint16_t wled_intensity = light_effects_wled_scale(light->effect_intensity);
+    unsigned rise_fall = 400 + (255 - wled_speed) * 3;
+    unsigned max_dur =
+        rise_fall / 100 + ((255 - wled_intensity) >> 2) + 13 + ((255 - wled_intensity) >> 1);
+
+    light_color_t c1, c2;
+    light_effects_blend_colors(light, &c1, &c2);
+
+    for (uint16_t f = 0; f < led_count; f++) {
+        uint16_t start = (uint16_t)(start_lo[f] | (start_hi[f] << 8));
+        uint16_t state_time = (uint16_t)(now16 - start);
+        if (state_time > dur[f] * 100) {
+            on[f] = !on[f];
+            bool init = !dur[f];
+            if (on[f]) {
+                dur[f] = (uint8_t)(rise_fall / 100 + ((255 - wled_intensity) >> 2) +
+                                   light_effects_random8(12 + ((255 - wled_intensity) >> 1)) + 1);
+            } else {
+                dur[f] = (uint8_t)(rise_fall / 100 +
+                                   light_effects_random8(3 + ((255 - wled_speed) >> 6)) + 1);
+            }
+            start = now16;
+            state_time = 0;
+            if (init) {
+                start -= rise_fall; // start lit
+                dur[f] = (uint8_t)(rise_fall / 100 +
+                                   light_effects_random8(12 + ((255 - wled_intensity) >> 1)) + 5);
+                state_time = rise_fall;
+            }
+            start_lo[f] = (uint8_t)start;
+            start_hi[f] = (uint8_t)(start >> 8);
+        }
+        if (on[f] && dur[f] > max_dur) {
+            dur[f] = (uint8_t)max_dur; // react quicker to an intensity change
+        }
+        if (state_time > rise_fall) {
+            state_time = rise_fall;
+        }
+        uint8_t fadeprog = (uint8_t)(255 - (state_time * 255) / rise_fall);
+        uint8_t bri = on[f] ? (uint8_t)(255 - light_effects_gamma_table[fadeprog])
+                            : light_effects_gamma_table[fadeprog];
+        light_effects_set_blend_pixel(light, f, c1, c2, bri);
+    }
+}
+
+// Ported from WLED's mode_palette for one 1D strip, with WLED's defaults for what lies outside
+// speed and intensity: rotation 0, the shift animated, the rotation still, square. That leaves a
+// straight sweep along the strip, and with WLED's Default palette its colors come from the HSV
+// wheel (Segment::color_wheel). Speed is the pace of the shift; intensity is the size, showing
+// part of the wheel below the middle of the slider and several wheels above it.
+static void effect_palette(light_config_t *light, uint32_t now_ms) {
+    uint16_t led_count = light->channels[0].led_count;
+    bool has_white = light->channels[0].has_white_channel;
+    int size = light_effects_wled_scale(light->effect_intensity);
+    uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+    int offset =
+        (int)((light_effects_advance(&light->fx_state, now_ms, (wled_speed >> 3) + 1) & 0xFFFF) >>
+              8);
+    int max_x = led_count > 1 ? led_count - 1 : 1;
+
+    for (uint16_t x = 0; x < led_count; x++) {
+        int color_index = x * 255 / max_x;
+        if (size <= 128) {
+            color_index = (color_index * size) / 128;
+        } else {
+            color_index = ((size - 112) * color_index) / 16;
+        }
+        color_index -= offset;
+        light_color_t color = {0};
+        light_color_hsv_to_rgb((uint16_t)((uint8_t)color_index * 360 / 256), 100, 100, &color.r,
+                               &color.g, &color.b);
+        light_addressable_set_pixel(light->addressable_handle, x, has_white, color, light->val);
+    }
+}
+
+// Ported from WLED's mode_running_lights (running_base, no saw, not dual): sine waves of color 1
+// run along the strip over color 2, as WLED draws it with its Default palette. Intensity is
+// WLED's "Wave width": the higher it is, the more waves fit on the strip.
+static void effect_running(light_config_t *light, uint32_t now_ms) {
+    uint16_t led_count = light_effects_buf_led_count(light);
+    uint8_t *level = light->fx_state.buf;
+    uint8_t x_scale = (uint8_t)(light_effects_wled_scale(light->effect_intensity) >> 2);
+    uint16_t wled_speed = light_effects_wled_scale(light->effect_speed);
+    uint32_t counter = light_effects_advance(&light->fx_state, now_ms, wled_speed) >> 9;
+
+    for (uint16_t i = 0; i < led_count; i++) {
+        level[i] = sin8((uint8_t)(i * x_scale - counter));
+    }
+    light_effects_render_blend(light);
+}
+
 // Single source of truth per effect: name (for the cmnd "effect" field) + render function,
 // indexed by light_effect_t. Not static - light.c reads it to answer which effects exist.
 const light_effect_entry_t light_effect_table[] = {
@@ -569,6 +869,11 @@ const light_effect_entry_t light_effect_table[] = {
     [LIGHT_EFFECT_TWINKLE] = {"twinkle", effect_twinkle},
     [LIGHT_EFFECT_METEOR] = {"meteor", effect_meteor},
     [LIGHT_EFFECT_FLOW] = {"flow", effect_flow},
+    [LIGHT_EFFECT_CANDLE_MULTI] = {"candle_multi", effect_candle_multi},
+    [LIGHT_EFFECT_BLENDS] = {"blends", effect_blends},
+    [LIGHT_EFFECT_FAIRYTWINKLE] = {"fairytwinkle", effect_fairytwinkle},
+    [LIGHT_EFFECT_PALETTE] = {"palette", effect_palette},
+    [LIGHT_EFFECT_RUNNING] = {"running", effect_running},
 };
 
 const size_t light_effect_table_size = sizeof(light_effect_table) / sizeof(light_effect_table[0]);

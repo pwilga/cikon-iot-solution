@@ -3,10 +3,9 @@
 // Public API of the light driver: enumerate lights, ask what they can do, read their state and
 // change it.
 //
-// light_config_t and lights[] are deliberately absent. That struct embeds
-// fx_state.buf[LIGHT_EFFECTS_MAX_LEDS], and both its size and the presence of several members
-// come from compile definitions the light component keeps PRIVATE. A caller compiled without
-// them would agree on the struct's name and disagree on its layout - a silent ABI mismatch
+// light_config_t and lights[] are deliberately absent. The presence of several of that struct's
+// members comes from compile definitions the light component keeps PRIVATE. A caller compiled
+// without them would agree on the struct's name and disagree on its layout - a silent ABI mismatch
 // rather than a compile error. Every type below is fixed-layout on purpose: no conditional
 // members, no arrays sized by a definition.
 

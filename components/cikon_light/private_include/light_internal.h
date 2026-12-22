@@ -57,17 +57,20 @@ typedef struct {
 } light_channel_t;
 
 #if LIGHT_EFFECTS_BUILD
-// Generic per-effect scratch state, WLED SEGENV equivalent. Static, not malloc'd - since
-// LIGHT_EFFECTS_BUILD is a compile-time flag, this either lives for the light's whole lifetime
-// or isn't in the binary at all, so there's nothing to lazily allocate or free.
-// LIGHT_EFFECTS_MAX_LEDS comes from light_generated.h - the longest strip actually configured,
-// not a guess.
+// Per-pixel scratch an effect may keep: LIGHT_EFFECTS_PLANES bytes for each LED, the most any
+// effect needs (fairytwinkle). Plane n of a strip starts at buf + n * LIGHT_EFFECTS_MAX_LEDS.
+#define LIGHT_EFFECTS_PLANES 4
+
+// Generic per-effect scratch state, WLED SEGENV equivalent. buf points into a static array in
+// light_effects.c that only addressable lights get, LIGHT_EFFECTS_PLANES * LIGHT_EFFECTS_MAX_LEDS
+// bytes each; it is NULL on every other light. LIGHT_EFFECTS_MAX_LEDS and LIGHT_ADDRESSABLE_COUNT
+// come from light_generated.h.
 typedef struct {
     uint16_t aux0;
     uint16_t aux1;
     uint32_t step;
     uint32_t data0;
-    uint8_t buf[LIGHT_EFFECTS_MAX_LEDS]; // per-pixel scratch (e.g. Fire2012's "heat" array)
+    uint8_t *buf; // plane 0 is the per-pixel level most effects draw (e.g. Fire2012's "heat")
 } light_effect_state_t;
 #endif
 
@@ -102,8 +105,8 @@ typedef struct {
     uint8_t sat2, val2;
     // Generic per-effect scratch state, WLED SEGENV equivalent - each effect interprets these
     // fields however it needs (position, size, phase accumulator, per-pixel heat/trail...).
-    // Reset to zero whenever the effect changes (light.c:light_apply()), so stale state from
-    // one effect never leaks into another.
+    // Reset to zero whenever the effect changes (light_effects_reset_state()), so stale state
+    // from one effect never leaks into another.
     light_effect_state_t fx_state;
 #endif
 } light_config_t;
