@@ -50,7 +50,8 @@ STRIP_MODELS = ("WS2812", "SK6812", "WS2811")
 SCHEMA = {
     "pwm": {"required": {"name"}, "optional": set(PWM_ROLES)},
     "switch": {"required": {"name", "gpio"}, "optional": {"active_low"}},
-    "addressable": {"required": {"name", "gpio", "leds", "model"}, "optional": {"format"}},
+    "addressable": {"required": {"name", "gpio", "leds", "model"},
+                    "optional": {"format", "relay", "relay_active_low"}},
 }
 
 NAME_MAX = 15  # light_config_t.name is char[16]
@@ -148,6 +149,16 @@ def build_addressable(index, light, out):
         raise ConfigError(f"{where(index, light)}: unknown model {model!r}, expected one of "
                           f"{list(STRIP_MODELS)}")
 
+    # A relay that cuts the strip's supply while it is off, since its LEDs draw current even dark
+    relay_active_low = light.get("relay_active_low", False)
+    if not isinstance(relay_active_low, bool):
+        raise ConfigError(f"{where(index, light)}: 'relay_active_low' must be true or false")
+    if "relay_active_low" in light and "relay" not in light:
+        raise ConfigError(f"{where(index, light)}: 'relay_active_low' needs 'relay'")
+    if "relay" in light:
+        out["relay"] = check_gpio(index, light, "relay", light["relay"])
+        out["relay_active_level"] = not relay_active_low
+
     out["has_color"] = True
     out["has_white"] = "W" in fmt
     out["has_cct"] = False
@@ -208,8 +219,10 @@ def load(path, max_channels):
 
     owner = {}
     for light in lights:
-        for channel in light["channels"]:
-            gpio = channel["gpio"]
+        gpios = [channel["gpio"] for channel in light["channels"]]
+        if "relay" in light:
+            gpios.append(light["relay"])
+        for gpio in gpios:
             if gpio in owner:
                 raise ConfigError(
                     f"GPIO {gpio} is used by both '{owner[gpio]}' and '{light['name']}'")
@@ -276,6 +289,11 @@ def emit_source(lights, has_pwm, has_addressable, ledc_used, source, header):
             out.append(f'        .{flag} = {str(light[flag]).lower()},')
         if has_addressable:
             out.append(f'        .is_addressable = {str(light["is_addressable"]).lower()},')
+            # Every light states its relay: left out, it would be GPIO 0
+            out.append(f'        .relay_gpio = {light.get("relay", -1)},')
+            if "relay" in light:
+                out.append(
+                    f'        .relay_active_level = {str(light["relay_active_level"]).lower()},')
         out.append("        .channels = {")
         for channel in light["channels"]:
             fields = [f'.role = {channel["role"]}', f'.gpio = {channel["gpio"]}']

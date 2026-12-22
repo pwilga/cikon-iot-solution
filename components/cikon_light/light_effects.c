@@ -20,11 +20,12 @@ static TaskHandle_t s_task_handle = NULL;
 
 static void light_effects_render(light_config_t *light, uint32_t now_ms);
 
-// Only lights that are on AND actively animating justify the tight frame-period wake-up;
-// everything else (off, or on but solid) only needs a render on the next notify().
+// Any strip that is on is redrawn every frame, solid too, as WLED does: a frame lost to a supply
+// still coming up behind a relay is replaced by the next one. A strip that is off only needs a
+// render on the next notify().
 static bool light_effects_has_active_animation(void) {
     for (int i = 0; i < LIGHT_COUNT; i++) {
-        if (lights[i].is_addressable && lights[i].on && lights[i].effect != LIGHT_EFFECT_NONE) {
+        if (lights[i].is_addressable && lights[i].on) {
             return true;
         }
     }

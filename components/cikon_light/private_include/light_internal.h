@@ -85,6 +85,9 @@ typedef struct {
     bool is_addressable; // true = WS2812/SK6812-style strip (role N) - driven via led_strip, not
                          // LEDC
     led_strip_handle_t addressable_handle;
+    // A relay cutting the strip's supply while the light is off; -1 when there is none
+    int8_t relay_gpio;
+    bool relay_active_level; // the level that powers the strip
 #endif
     char name[16];
     bool on;

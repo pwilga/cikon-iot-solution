@@ -4,6 +4,8 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "freertos/FreeRTOS.h" // IWYU pragma: keep - required before freertos/task.h
+#include "freertos/task.h"
 #include "soc/gpio_num.h"
 // IWYU pragma: keep - SOC_RMT_SUPPORT_DMA is used in an #if, which IWYU can't see; dropping
 // this header would silently take every strip down the SPI path.
@@ -202,6 +204,46 @@ light_color_t light_compute_color(light_config_t *light) {
     return color;
 }
 
+#ifdef LIGHT_HAS_ADDRESSABLE
+// How long a strip's supply takes to come up once its relay closes
+#define LIGHT_RELAY_POWER_UP_MS 50
+
+// A strip's relay follows the light: its LEDs draw current even when dark, so off cuts the supply.
+// Turning on from off waits for the supply, so the frame drawn next lands on powered LEDs.
+// Returns true when it has just powered the strip up.
+static bool light_relay_follow(light_config_t *light, bool was_on) {
+    if (!light->is_addressable || light->relay_gpio < 0) {
+        return false;
+    }
+    gpio_set_level(light->relay_gpio, light->on == light->relay_active_level ? 1 : 0);
+    if (light->on && !was_on) {
+        vTaskDelay(pdMS_TO_TICKS(LIGHT_RELAY_POWER_UP_MS));
+        return true;
+    }
+    return false;
+}
+
+// When the supply has surely settled after a power-up
+#define LIGHT_RELAY_REDRAW_MS 300
+
+static void light_write_channels(light_config_t *light);
+
+// The effects task redraws a strip every frame, so a frame lost to a supply still coming up is
+// replaced by the next. Without it the strip gets one frame per change, so after a power-up it is
+// sent once more.
+static void light_relay_redraw(light_config_t *light, bool powered_up) {
+#if LIGHT_EFFECTS_BUILD
+    (void)light;
+    (void)powered_up;
+#else
+    if (powered_up) {
+        vTaskDelay(pdMS_TO_TICKS(LIGHT_RELAY_REDRAW_MS));
+        light_write_channels(light);
+    }
+#endif
+}
+#endif
+
 static void light_write_channels(light_config_t *light) {
     // Only two paths below want a color: the PWM channels, and a strip in a build with no effects
     // engine to render it. A relay reads light->on directly, and where the engine is compiled in
@@ -382,6 +424,9 @@ esp_err_t light_apply_change(size_t index, const light_state_change_t *change) {
     }
 
     const uint32_t fields = change->fields;
+#ifdef LIGHT_HAS_ADDRESSABLE
+    const bool was_on = light->on;
+#endif
     // cct only means anything on a light that has a white channel to aim it at.
     const bool cct_wins = (fields & LIGHT_FIELD_CCT) && light->has_white;
 
@@ -442,7 +487,13 @@ esp_err_t light_apply_change(size_t index, const light_state_change_t *change) {
     }
 #endif
 
+#ifdef LIGHT_HAS_ADDRESSABLE
+    bool powered_up = light_relay_follow(light, was_on);
+#endif
     light_write_channels(light);
+#ifdef LIGHT_HAS_ADDRESSABLE
+    light_relay_redraw(light, powered_up);
+#endif
 #if LIGHT_EFFECTS_BUILD
     if (light->is_addressable) {
         light_effects_notify();
@@ -726,7 +777,21 @@ esp_err_t light_init(void) {
 #endif
         }
 
+#ifdef LIGHT_HAS_ADDRESSABLE
+        bool powered_up = false;
+        if (light->is_addressable && light->relay_gpio >= 0) {
+            if (gpio_reset_pin(light->relay_gpio) != ESP_OK ||
+                gpio_set_direction(light->relay_gpio, GPIO_MODE_OUTPUT) != ESP_OK) {
+                ESP_LOGE(TAG, "Failed to configure relay GPIO %d for light '%s'", light->relay_gpio,
+                         light->name);
+            }
+            powered_up = light_relay_follow(light, false);
+        }
+#endif
         light_write_channels(light);
+#ifdef LIGHT_HAS_ADDRESSABLE
+        light_relay_redraw(light, powered_up);
+#endif
     }
 
 #if LIGHT_EFFECTS_BUILD
