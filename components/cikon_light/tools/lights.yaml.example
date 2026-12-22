@@ -42,6 +42,8 @@
 #   gpio: 4
 #   leds: 30
 #   model: WS2812
+#   relay: 18               # optional: a relay that cuts the strip's supply while it is off
+#   relay_active_low: true  # optional, with relay: the relay closes on a low level
 
 # - type: addressable
 #   name: Shelf
