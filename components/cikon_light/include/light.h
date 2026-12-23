@@ -149,6 +149,12 @@ esp_err_t light_set_on(size_t index, bool on);
 // split across two calls by the caller.
 esp_err_t light_toggle(size_t index);
 
+// The effect after the current one, wrapping round to solid, or a random one other than the
+// current. They turn the light on like any other change; ESP_ERR_NOT_SUPPORTED on a light without
+// effects
+esp_err_t light_next_effect(size_t index);
+esp_err_t light_random_effect(size_t index);
+
 // --- effect catalogue --------------------------------------------------------------------
 
 // Answerable in every build: the count is 0 and names are NULL where the effects engine was

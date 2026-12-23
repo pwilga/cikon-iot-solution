@@ -3,6 +3,7 @@
 
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep - required before freertos/task.h
 #include "freertos/task.h"
@@ -516,6 +517,47 @@ esp_err_t light_toggle(size_t index) {
         return ESP_ERR_NOT_FOUND;
     }
     return light_set_on(index, !light->on);
+}
+
+// Shared by next and random: the light's current effect, or -1 when it has none to change
+static int light_current_effect(size_t index) {
+#if LIGHT_EFFECTS_BUILD
+    light_config_t *light = light_by_index(index);
+    light_caps_t caps;
+    if (!light || !light_get_caps(index, &caps) || !caps.has_effects || light_effect_count() < 2) {
+        return -1;
+    }
+    return light->effect;
+#else
+    (void)index;
+    return -1;
+#endif
+}
+
+esp_err_t light_next_effect(size_t index) {
+    const int current = light_current_effect(index);
+    if (current < 0) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    const light_state_change_t change = {
+        .fields = LIGHT_FIELD_EFFECT,
+        .effect = light_effect_name((current + 1) % light_effect_count()),
+    };
+    return light_apply_change(index, &change);
+}
+
+esp_err_t light_random_effect(size_t index) {
+    const int current = light_current_effect(index);
+    if (current < 0) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    // Drawn from the others so every call changes what is shown
+    const size_t other = esp_random() % (light_effect_count() - 1);
+    const light_state_change_t change = {
+        .fields = LIGHT_FIELD_EFFECT,
+        .effect = light_effect_name(other >= (size_t)current ? other + 1 : other),
+    };
+    return light_apply_change(index, &change);
 }
 
 #if CONFIG_LIGHT_PERSIST_STATE

@@ -1,4 +1,6 @@
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "esp_log.h"
 
@@ -32,7 +34,8 @@
 // trampoline is the Nth light by construction.
 
 // Decodes one cmnd payload into a change and hands it over. Two payload shapes are accepted:
-// an object naming any subset of the fields, or a bare on/off/toggle string.
+// an object naming any subset of the fields, or a bare on/off/toggle/next_effect/random_effect
+// string.
 static void cmnd_light_apply(size_t index, const char *args_json_str) {
     cJSON *root = cJSON_Parse(args_json_str);
     if (!root) {
@@ -41,7 +44,17 @@ static void cmnd_light_apply(size_t index, const char *args_json_str) {
     }
 
     if (!cJSON_IsObject(root)) {
+        const bool next = cJSON_IsString(root) && strcmp(root->valuestring, "next_effect") == 0;
+        const bool random = cJSON_IsString(root) && strcmp(root->valuestring, "random_effect") == 0;
         cJSON_Delete(root);
+        if (next) {
+            light_next_effect(index);
+            return;
+        }
+        if (random) {
+            light_random_effect(index);
+            return;
+        }
         logic_state_t state = json_str_as_logic_state(args_json_str);
         if (state == STATE_TOGGLE) {
             light_toggle(index);
