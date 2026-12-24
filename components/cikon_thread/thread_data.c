@@ -13,6 +13,7 @@
 #include "openthread/ip6.h"
 #include "openthread/link.h"
 #include "openthread/message.h" // IWYU pragma: keep
+#include "openthread/netdata.h"
 #include "openthread/platform/radio.h"
 #include "openthread/srp_server.h" // IWYU pragma: keep
 #include "openthread/thread.h"
@@ -48,6 +49,18 @@ static const char *thread_data_address_type(const otNetifAddress *addr) {
     }
 
     return NULL;
+}
+
+// The border router whose on-mesh prefix the address is in
+static uint16_t thread_data_prefix_rloc16(otInstance *instance, const otIp6Address *address) {
+    otNetworkDataIterator iterator = OT_NETWORK_DATA_ITERATOR_INIT;
+    otBorderRouterConfig config;
+    while (otNetDataGetNextOnMeshPrefix(instance, &iterator, &config) == OT_ERROR_NONE) {
+        if (otIp6PrefixMatch(&config.mPrefix.mPrefix, address) >= config.mPrefix.mLength) {
+            return config.mRloc16;
+        }
+    }
+    return THREAD_DATA_RLOC16_INVALID;
 }
 
 // Only copying under the OpenThread lock - formatting happens without it
@@ -108,12 +121,20 @@ void thread_data_update(void) {
 #endif
 
     s_data.addresses_num = 0;
+    s_data.br_rloc16 = THREAD_DATA_RLOC16_INVALID;
+    bool omr_seen = false;
     for (const otNetifAddress *addr = otIp6GetUnicastAddresses(instance);
          addr && s_data.addresses_num < THREAD_DATA_MAX_ADDRESSES; addr = addr->mNext) {
         memcpy(s_data.addresses[s_data.addresses_num], addr->mAddress.mFields.m8,
                sizeof(s_data.addresses[0]));
-        s_data.address_types[s_data.addresses_num] = thread_data_address_type(addr);
+        const char *type = thread_data_address_type(addr);
+        s_data.address_types[s_data.addresses_num] = type;
         s_data.addresses_num++;
+
+        if (!omr_seen && type && strcmp(type, "omr") == 0) {
+            omr_seen = true;
+            s_data.br_rloc16 = thread_data_prefix_rloc16(instance, &addr->mAddress);
+        }
     }
 
 #if CONFIG_THREAD_TELE_COUNTERS

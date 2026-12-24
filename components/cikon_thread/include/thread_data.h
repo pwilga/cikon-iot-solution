@@ -11,6 +11,9 @@
 // OpenThread's value of a TX power or an RSSI it does not know
 #define THREAD_DATA_DBM_INVALID 127
 
+// OpenThread's RLOC16 of no device
+#define THREAD_DATA_RLOC16_INVALID 0xfffe
+
 /**
  * @brief The Thread network state, copied from OpenThread so that whoever reads it never takes the
  * OpenThread lock. The types are plain C, the bytes are the ones OpenThread keeps.
@@ -36,6 +39,9 @@ typedef struct {
     uint8_t addresses[THREAD_DATA_MAX_ADDRESSES][16];
     const char *address_types[THREAD_DATA_MAX_ADDRESSES]; // NULL when none fits
     uint8_t addresses_num;
+    // The border router that publishes the prefix of the first OMR address,
+    // THREAD_DATA_RLOC16_INVALID when there is no such address
+    uint16_t br_rloc16;
 
 #if CONFIG_THREAD_TELE_COUNTERS
     // Counters since the start of the device, copied as they are
