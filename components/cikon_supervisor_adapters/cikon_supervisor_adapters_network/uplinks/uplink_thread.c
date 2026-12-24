@@ -22,6 +22,7 @@
 #include "tele.h"
 #include "thread_coap_server.h"
 #include "thread_common.h"
+#include "thread_data.h"
 #include "thread_network.h"
 #include "thread_radio_config.h"
 #include "thread_tele.h"
@@ -105,7 +106,7 @@ static const tele_entry_t uplink_thread_tele_on_demand[] = {{"thread", thread_te
 
 static void uplink_thread_on_interval(supervisor_interval_stage_t stage) {
     if (stage == SUPERVISOR_INTERVAL_10S) {
-        thread_tele_refresh();
+        thread_data_update();
     }
 }
 

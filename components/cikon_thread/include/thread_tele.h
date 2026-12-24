@@ -3,19 +3,12 @@
 #include "cJSON.h"
 
 /**
- * @brief Copy the Thread network state from OpenThread for thread_tele_appender().
- *
- * Always call it from the same task. Does nothing until the OpenThread stack has started.
- */
-void thread_tele_refresh(void);
-
-/**
  * @brief Tele appender of the Thread network state.
  *
  * Adds the object @p tele_id with the role, network name, channel, TX power, PAN IDs, partition ID,
  * EUI-64 and the addresses with their types. The border agent ID, OMR prefix and the devices
  * registered on the SRP server come only with a build that has them, the commissioner state only
- * with one that has the commissioner. Adds nothing before the first thread_tele_refresh(). On a
+ * with one that has the commissioner. Adds nothing before the first thread_data_update(). On a
  * device without a network (no dataset) the object holds the result of the last scan and nothing
  * else.
  *

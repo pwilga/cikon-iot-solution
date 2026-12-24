@@ -1,4 +1,4 @@
-set(srcs "thread_common.c" "thread_tele.c" "thread_network.c" "thread_scan.c"
+set(srcs "thread_common.c" "thread_data.c" "thread_tele.c" "thread_network.c" "thread_scan.c"
          "thread_coap_server.c" "thread_coap_client.c")
 
 # A Thread service is built only when OpenThread has it

@@ -34,6 +34,7 @@
 #include "supervisor.h"
 #include "tele.h"
 #include "thread_common.h"
+#include "thread_data.h"
 #include "thread_network.h"
 #include "thread_radio_config.h"
 #include "thread_tele.h"
@@ -265,7 +266,7 @@ static void thread_border_router_adapter_on_event(EventBits_t bits) {
 // The network changes rarely, so 10 s is plenty
 static void thread_border_router_adapter_on_interval(supervisor_interval_stage_t stage) {
     if (stage == SUPERVISOR_INTERVAL_10S) {
-        thread_tele_refresh();
+        thread_data_update();
     }
 }
 
