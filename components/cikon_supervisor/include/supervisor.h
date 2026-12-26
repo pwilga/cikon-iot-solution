@@ -102,12 +102,6 @@ typedef struct {
 } supervisor_platform_adapter_t;
 
 /**
- * @brief Initialize supervisor core (queue, event group, cmnd, tele)
- * Must be called before registering adapters.
- */
-void supervisor_init(void);
-
-/**
  * @brief Register platform adapter
  * @param adapter Pointer to adapter instance (must remain valid)
  * @return ESP_OK on success, ESP_ERR_NO_MEM if too many adapters
@@ -115,10 +109,11 @@ void supervisor_init(void);
 esp_err_t supervisor_register_adapter(supervisor_platform_adapter_t *adapter);
 
 /**
- * @brief Initialize all registered platform adapters and start supervisor task
- * @return ESP_OK on success
+ * @brief Start the supervisor: its task brings up the core and every registered adapter, then
+ * runs the loop. Returns once the adapters are up. Register the adapters before.
+ * @return ESP_OK on success, ESP_FAIL when the task cannot be created
  */
-esp_err_t supervisor_platform_init(void);
+esp_err_t supervisor_init(void);
 
 /**
  * @brief Get supervisor command queue handle

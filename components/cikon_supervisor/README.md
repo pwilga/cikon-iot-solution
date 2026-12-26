@@ -34,9 +34,8 @@ Register platform adapters in `main.c`:
 #include "my_adapter.h"
 
 void app_main(void) {
-    supervisor_init();
     supervisor_register_adapter(&my_adapter);
-    supervisor_platform_init();
+    supervisor_init();
 }
 ```
 

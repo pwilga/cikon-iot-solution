@@ -270,76 +270,6 @@ static void supervisor_on_interval(supervisor_interval_stage_t stage) {
     }
 }
 
-// Supervisor task - core event loop
-static void supervisor_task(void *args) {
-    ESP_LOGI(TAG, "Supervisor task started with %d adapter(s)", adapter_count);
-
-    TickType_t last_stage[SUPERVISOR_INTERVAL_COUNT];
-    for (int i = 0; i < SUPERVISOR_INTERVAL_COUNT; ++i) {
-        last_stage[i] = xTaskGetTickCount();
-    }
-
-    command_job_t *job;
-
-    // Super loop
-    while (1) {
-        if (xQueueReceive(supervisor_queue, &job, pdMS_TO_TICKS(100))) {
-            ESP_LOGI(TAG, "Received command: %s", job->cmnd->command_id);
-
-            job->cmnd->handler(job->args_json_str);
-            supervisor_notify_event(SUPERVISOR_EVENT_CMND_COMPLETED);
-
-            free(job->args_json_str);
-            free(job);
-        }
-
-        // Forward events to all registered adapters
-        EventBits_t bits = xEventGroupGetBits(supervisor_event_group);
-        if (bits) {
-            xEventGroupClearBits(supervisor_event_group, bits);
-
-            for (int i = 0; i < adapter_count; i++) {
-                if (registered_adapters[i]->on_event) {
-                    registered_adapters[i]->on_event(bits);
-                }
-            }
-
-            if (bits & SUPERVISOR_EVENT_PLATFORM_INITIALIZED) {
-                size_t command_count = 0, tele_count = 0;
-                cmnd_get_registry(&command_count);
-                tele_get_registry(&tele_count);
-                ESP_LOGI(TAG, "Platform initialized: %zu commands, %zu telemetry sources",
-                         command_count, tele_count);
-            }
-        }
-
-        // Execute cyclic intervals for all registered adapters
-        TickType_t now = xTaskGetTickCount();
-        for (int stage = 0; stage < SUPERVISOR_INTERVAL_COUNT; stage++) {
-            if (now - last_stage[stage] >= pdMS_TO_TICKS(supervisor_intervals_ms[stage])) {
-
-                supervisor_on_interval((supervisor_interval_stage_t)stage);
-
-                last_stage[stage] = now;
-
-                // Safe mode: Skip forwarding intervals to adapters
-                if (safe_mode_active) {
-                    continue;
-                }
-
-                // Forward interval to all adapters
-                for (int i = 0; i < adapter_count; i++) {
-                    if (registered_adapters[i]->on_interval) {
-                        registered_adapters[i]->on_interval((supervisor_interval_stage_t)stage);
-                    }
-                }
-            }
-        }
-
-        vTaskDelay(1);
-    }
-}
-
 #if CONFIG_SUPERVISOR_TELE_TASKS
 static TaskStatus_t *get_task_status_array(UBaseType_t *out_count) {
     UBaseType_t num_tasks = uxTaskGetNumberOfTasks();
@@ -411,7 +341,7 @@ static void *supervisor_json_malloc(size_t size) {
     return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_INTERNAL);
 }
 
-void supervisor_init(void) {
+static void supervisor_core_init(void) {
     ESP_LOGI(TAG, "Initializing supervisor core");
 
     // Set once, before anything uses cJSON: the hooks are global and not guarded
@@ -458,7 +388,7 @@ void supervisor_init(void) {
     ESP_LOGI(TAG, "Supervisor core initialized successfully");
 }
 
-esp_err_t supervisor_platform_init(void) {
+static void supervisor_adapters_init(void) {
 
     ESP_LOGI(TAG, "Initializing %d platform adapter(s)", adapter_count);
 
@@ -482,13 +412,93 @@ esp_err_t supervisor_platform_init(void) {
         supervisor_adapter_init(registered_adapters[i]);
         vTaskDelay(1); // Yield to IDLE task to reset watchdog
     }
+}
 
-    xTaskCreate(supervisor_task, "supervisor", CONFIG_SUPERVISOR_TASK_STACK_SIZE, NULL,
-                CONFIG_SUPERVISOR_TASK_PRIORITY, NULL);
+// Supervisor task - core event loop
+static void supervisor_task(void *args) {
+    // Everything the supervisor does runs on its own stack: the core, the adapters, then the loop
+    supervisor_core_init();
+    supervisor_adapters_init();
+    xTaskNotifyGive((TaskHandle_t)args); // the caller goes on once the adapters are up
 
     // Notify all adapters that platform initialization is complete
     supervisor_notify_event(SUPERVISOR_EVENT_PLATFORM_INITIALIZED);
 
+    ESP_LOGI(TAG, "Supervisor task started with %d adapter(s)", adapter_count);
+
+    TickType_t last_stage[SUPERVISOR_INTERVAL_COUNT];
+    for (int i = 0; i < SUPERVISOR_INTERVAL_COUNT; ++i) {
+        last_stage[i] = xTaskGetTickCount();
+    }
+
+    command_job_t *job;
+
+    // Super loop
+    while (1) {
+        if (xQueueReceive(supervisor_queue, &job, pdMS_TO_TICKS(100))) {
+            ESP_LOGI(TAG, "Received command: %s", job->cmnd->command_id);
+
+            job->cmnd->handler(job->args_json_str);
+            supervisor_notify_event(SUPERVISOR_EVENT_CMND_COMPLETED);
+
+            free(job->args_json_str);
+            free(job);
+        }
+
+        // Forward events to all registered adapters
+        EventBits_t bits = xEventGroupGetBits(supervisor_event_group);
+        if (bits) {
+            xEventGroupClearBits(supervisor_event_group, bits);
+
+            for (int i = 0; i < adapter_count; i++) {
+                if (registered_adapters[i]->on_event) {
+                    registered_adapters[i]->on_event(bits);
+                }
+            }
+
+            if (bits & SUPERVISOR_EVENT_PLATFORM_INITIALIZED) {
+                size_t command_count = 0, tele_count = 0;
+                cmnd_get_registry(&command_count);
+                tele_get_registry(&tele_count);
+                ESP_LOGI(TAG, "Platform initialized: %zu commands, %zu telemetry sources",
+                         command_count, tele_count);
+            }
+        }
+
+        // Execute cyclic intervals for all registered adapters
+        TickType_t now = xTaskGetTickCount();
+        for (int stage = 0; stage < SUPERVISOR_INTERVAL_COUNT; stage++) {
+            if (now - last_stage[stage] >= pdMS_TO_TICKS(supervisor_intervals_ms[stage])) {
+
+                supervisor_on_interval((supervisor_interval_stage_t)stage);
+
+                last_stage[stage] = now;
+
+                // Safe mode: Skip forwarding intervals to adapters
+                if (safe_mode_active) {
+                    continue;
+                }
+
+                // Forward interval to all adapters
+                for (int i = 0; i < adapter_count; i++) {
+                    if (registered_adapters[i]->on_interval) {
+                        registered_adapters[i]->on_interval((supervisor_interval_stage_t)stage);
+                    }
+                }
+            }
+        }
+
+        vTaskDelay(1);
+    }
+}
+
+esp_err_t supervisor_init(void) {
+    if (xTaskCreate(supervisor_task, "supervisor", CONFIG_SUPERVISOR_TASK_STACK_SIZE,
+                    xTaskGetCurrentTaskHandle(), CONFIG_SUPERVISOR_TASK_PRIORITY, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Failed to create the supervisor task");
+        return ESP_FAIL;
+    }
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     return ESP_OK;
 }
 
