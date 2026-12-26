@@ -88,6 +88,8 @@ static esp_err_t thread_border_router_adapter_init(void) {
                   thread_border_router_adapter_pref_handler);
 
     ESP_LOGI(TAG, "OpenThread stack started, waiting for backbone IP");
+    // The state from the start, not after the first 10 s
+    thread_data_update();
     return ESP_OK;
 }
 

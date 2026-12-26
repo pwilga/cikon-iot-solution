@@ -13,6 +13,7 @@
 #include "openthread/thread.h"
 
 #include "cmnd.h"
+#include "ipv6_helpers.h"
 
 #define TAG "cikon:thread:coap"
 
@@ -76,9 +77,11 @@ static void thread_coap_server_cmnd_handler(void *context, otMessage *message,
     cmnd_process_json(payload);
 
     if (confirmable) {
-        char ml_eid[OT_IP6_ADDRESS_STRING_SIZE];
-        otIp6AddressToString(otThreadGetMeshLocalEid(esp_openthread_get_instance()), ml_eid,
-                             sizeof(ml_eid));
+        ipv6_address_t address;
+        memcpy(address.bytes, otThreadGetMeshLocalEid(esp_openthread_get_instance())->mFields.m8,
+               sizeof(address.bytes));
+        char ml_eid[IPV6_ADDRESS_TEXT_SIZE];
+        ipv6_address_text(ml_eid, sizeof(ml_eid), &address);
 
         char response[COAP_RESPONSE_MAX];
         snprintf(response, sizeof(response), "{\"ml_eid\":\"%s\"}", ml_eid);

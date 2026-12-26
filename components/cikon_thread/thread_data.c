@@ -15,6 +15,7 @@
 #include "openthread/message.h" // IWYU pragma: keep
 #include "openthread/netdata.h"
 #include "openthread/platform/radio.h"
+#include "openthread/srp_client.h" // IWYU pragma: keep
 #include "openthread/srp_server.h" // IWYU pragma: keep
 #include "openthread/thread.h"
 
@@ -51,16 +52,17 @@ static const char *thread_data_address_type(const otNetifAddress *addr) {
     return NULL;
 }
 
-// The border router whose on-mesh prefix the address is in
-static uint16_t thread_data_prefix_rloc16(otInstance *instance, const otIp6Address *address) {
+// The entry of the network data whose on-mesh prefix the address is in: the prefix and the border
+// router that publishes it
+static bool thread_data_on_mesh_prefix(otInstance *instance, const otIp6Address *address,
+                                       otBorderRouterConfig *config) {
     otNetworkDataIterator iterator = OT_NETWORK_DATA_ITERATOR_INIT;
-    otBorderRouterConfig config;
-    while (otNetDataGetNextOnMeshPrefix(instance, &iterator, &config) == OT_ERROR_NONE) {
-        if (otIp6PrefixMatch(&config.mPrefix.mPrefix, address) >= config.mPrefix.mLength) {
-            return config.mRloc16;
+    while (otNetDataGetNextOnMeshPrefix(instance, &iterator, config) == OT_ERROR_NONE) {
+        if (otIp6PrefixMatch(&config->mPrefix.mPrefix, address) >= config->mPrefix.mLength) {
+            return true;
         }
     }
-    return THREAD_DATA_RLOC16_INVALID;
+    return false;
 }
 
 // Only copying under the OpenThread lock - formatting happens without it
@@ -111,13 +113,18 @@ void thread_data_update(void) {
         memcpy(s_data.ba_id, ba_id.mId, sizeof(s_data.ba_id));
     }
 #endif
+    s_data.omr_length = 0;
 #if CONFIG_OPENTHREAD_BORDER_ROUTER
     otIp6Prefix omr;
-    s_data.omr_length = 0;
-    if (otBorderRoutingGetOmrPrefix(instance, &omr) == OT_ERROR_NONE) {
-        memcpy(s_data.omr, omr.mPrefix.mFields.m8, sizeof(s_data.omr));
+    otIp6Prefix own;
+    otRoutePreference preference;
+    if (otBorderRoutingGetFavoredOmrPrefix(instance, &omr, &preference) == OT_ERROR_NONE) {
+        memcpy(s_data.omr.bytes, omr.mPrefix.mFields.m8, sizeof(s_data.omr.bytes));
         s_data.omr_length = omr.mLength;
     }
+    s_data.omr_own = s_data.omr_length != 0 &&
+                     otBorderRoutingGetOmrPrefix(instance, &own) == OT_ERROR_NONE &&
+                     otIp6ArePrefixesEqual(&own, &omr);
 #endif
 
     s_data.addresses_num = 0;
@@ -125,15 +132,23 @@ void thread_data_update(void) {
     bool omr_seen = false;
     for (const otNetifAddress *addr = otIp6GetUnicastAddresses(instance);
          addr && s_data.addresses_num < THREAD_DATA_MAX_ADDRESSES; addr = addr->mNext) {
-        memcpy(s_data.addresses[s_data.addresses_num], addr->mAddress.mFields.m8,
-               sizeof(s_data.addresses[0]));
+        memcpy(s_data.addresses[s_data.addresses_num].bytes, addr->mAddress.mFields.m8,
+               sizeof(s_data.addresses[0].bytes));
         const char *type = thread_data_address_type(addr);
         s_data.address_types[s_data.addresses_num] = type;
         s_data.addresses_num++;
 
         if (!omr_seen && type && strcmp(type, "omr") == 0) {
             omr_seen = true;
-            s_data.br_rloc16 = thread_data_prefix_rloc16(instance, &addr->mAddress);
+            otBorderRouterConfig config;
+            if (thread_data_on_mesh_prefix(instance, &addr->mAddress, &config)) {
+                s_data.br_rloc16 = config.mRloc16;
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER
+                memcpy(s_data.omr.bytes, config.mPrefix.mPrefix.mFields.m8,
+                       sizeof(s_data.omr.bytes));
+                s_data.omr_length = config.mPrefix.mLength;
+#endif
+            }
         }
     }
 
@@ -174,6 +189,30 @@ void thread_data_update(void) {
     // Fails on a device that has no parent (a router, a leader, or not attached)
     if (otThreadGetParentAverageRssi(instance, &s_data.parent_rssi) != OT_ERROR_NONE) {
         s_data.parent_rssi = THREAD_DATA_DBM_INVALID;
+    }
+#endif
+
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+    s_data.srp.running = otSrpClientIsRunning(instance);
+    s_data.srp.state = otSrpClientGetHostInfo(instance)->mState;
+    memcpy(s_data.srp.server.bytes, otSrpClientGetServerAddress(instance)->mAddress.mFields.m8,
+           sizeof(s_data.srp.server.bytes));
+    const otSrpClientService *service = otSrpClientGetServices(instance);
+    s_data.srp.service = service ? service->mName : NULL;
+    s_data.srp.service_port = service ? service->mPort : 0;
+#endif
+
+    s_data.nat64_length = 0;
+    otNetworkDataIterator route_it = OT_NETWORK_DATA_ITERATOR_INIT;
+    otExternalRouteConfig route;
+    while (otNetDataGetNextRoute(instance, &route_it, &route) == OT_ERROR_NONE) {
+        if (route.mNat64) {
+            memcpy(s_data.nat64.bytes, route.mPrefix.mPrefix.mFields.m8,
+                   sizeof(s_data.nat64.bytes));
+            s_data.nat64_length = route.mPrefix.mLength;
+            break;
+        }
     }
 #endif
 
@@ -224,7 +263,8 @@ void thread_data_update(void) {
         uint8_t addresses_num = 0;
         const otIp6Address *addresses = otSrpServerHostGetAddresses(host, &addresses_num);
         if (addresses_num > 0) {
-            memcpy(s_data.devices[i].ip, addresses[0].mFields.m8, sizeof(s_data.devices[i].ip));
+            memcpy(s_data.devices[i].ip.bytes, addresses[0].mFields.m8,
+                   sizeof(s_data.devices[i].ip.bytes));
         }
     }
 #endif
@@ -249,3 +289,14 @@ const thread_data_t *thread_data_lock(void) {
 }
 
 void thread_data_unlock(void) { xSemaphoreGive(s_data_mutex); }
+
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER && CONFIG_OPENTHREAD_SRP_CLIENT
+const char *thread_data_srp_state_text(const thread_data_t *data) {
+    static const char *const states[] = {"registering", "registering", "refreshing", "refreshing",
+                                         "removing",    "removing",    "registered", "removed"};
+    if (!data->srp.running) {
+        return "off";
+    }
+    return data->srp.state < sizeof(states) / sizeof(states[0]) ? states[data->srp.state] : "";
+}
+#endif

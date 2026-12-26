@@ -17,13 +17,6 @@
 
 #define TAG "cikon:thread:tele"
 
-// OpenThread formats only its own address type
-static void thread_tele_ip6_to_string(const uint8_t bytes[16], char *buf, size_t size) {
-    otIp6Address address;
-    memcpy(address.mFields.m8, bytes, sizeof(address.mFields.m8));
-    otIp6AddressToString(&address, buf, size);
-}
-
 static void thread_tele_hex_appender(cJSON *json, const char *key, const uint8_t *bytes,
                                      size_t len) {
     char hex[2 * OT_BORDER_AGENT_ID_LENGTH + 1];
@@ -99,19 +92,18 @@ void thread_tele_appender(const char *tele_id, cJSON *json_root) {
     }
 #endif
 
-#if CONFIG_OPENTHREAD_BORDER_ROUTER
     if (data->omr_length != 0) {
-        otIp6Prefix omr = {.mLength = data->omr_length};
-        memcpy(omr.mPrefix.mFields.m8, data->omr, sizeof(data->omr));
-        otIp6PrefixToString(&omr, buf, sizeof(buf));
+        ipv6_prefix_text(buf, sizeof(buf), &data->omr, data->omr_length);
         cJSON_AddStringToObject(thread, "omr", buf);
-    }
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+        cJSON_AddBoolToObject(thread, "omr_own", data->omr_own);
 #endif
+    }
 
     cJSON *addresses = cJSON_AddArrayToObject(thread, "addresses");
     for (uint8_t i = 0; i < data->addresses_num; i++) {
         cJSON *address = cJSON_CreateObject();
-        thread_tele_ip6_to_string(data->addresses[i], buf, sizeof(buf));
+        ipv6_address_text(buf, sizeof(buf), &data->addresses[i]);
         cJSON_AddStringToObject(address, "ip", buf);
         if (data->address_types[i]) {
             cJSON_AddStringToObject(address, "type", data->address_types[i]);
@@ -120,13 +112,13 @@ void thread_tele_appender(const char *tele_id, cJSON *json_root) {
     }
 
 #if CONFIG_OPENTHREAD_BORDER_ROUTER
-    static const uint8_t unspecified[16] = {0};
+    static const ipv6_address_t unspecified = {0};
     cJSON *devices = cJSON_AddArrayToObject(thread, "devices");
     for (uint8_t i = 0; i < data->devices_num; i++) {
         cJSON *device = cJSON_CreateObject();
         cJSON_AddStringToObject(device, "name", data->devices[i].name);
-        if (memcmp(data->devices[i].ip, unspecified, sizeof(unspecified)) != 0) {
-            thread_tele_ip6_to_string(data->devices[i].ip, buf, sizeof(buf));
+        if (memcmp(&data->devices[i].ip, &unspecified, sizeof(unspecified)) != 0) {
+            ipv6_address_text(buf, sizeof(buf), &data->devices[i].ip);
             cJSON_AddStringToObject(device, "ip", buf);
         }
         cJSON_AddItemToArray(devices, device);
@@ -191,6 +183,25 @@ void thread_tele_appender(const char *tele_id, cJSON *json_root) {
 #endif
 #endif
 
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+    cJSON *srp = cJSON_AddObjectToObject(thread, "srp");
+    cJSON_AddStringToObject(srp, "state", thread_data_srp_state_text(data));
+    if (data->srp.running) {
+        ipv6_address_text(buf, sizeof(buf), &data->srp.server);
+        cJSON_AddStringToObject(srp, "server", buf);
+    }
+    if (data->srp.service) {
+        cJSON_AddStringToObject(srp, "service", data->srp.service);
+        cJSON_AddNumberToObject(srp, "port", data->srp.service_port);
+    }
+#endif
+    if (data->nat64_length != 0) {
+        ipv6_prefix_text(buf, sizeof(buf), &data->nat64, data->nat64_length);
+        cJSON_AddStringToObject(thread, "nat64", buf);
+    }
+#endif
+
     thread_commissioner_tele(thread);
     thread_scan_tele(thread);
 
@@ -204,21 +215,21 @@ void thread_tele_ip_appender(const char *tele_id, cJSON *json_root) {
     }
 
     // OMR is the address routed onto the LAN, the mesh-local EID is the fallback
-    const uint8_t *best = NULL;
+    const ipv6_address_t *ip = NULL;
     for (uint8_t i = 0; i < data->addresses_num; i++) {
         const char *type = data->address_types[i];
         if (type && strcmp(type, "omr") == 0) {
-            best = data->addresses[i];
+            ip = &data->addresses[i];
             break;
         }
-        if (type && strcmp(type, "ml-eid") == 0 && !best) {
-            best = data->addresses[i];
+        if (type && strcmp(type, "ml-eid") == 0 && !ip) {
+            ip = &data->addresses[i];
         }
     }
 
-    if (best) {
-        char buf[OT_IP6_ADDRESS_STRING_SIZE];
-        thread_tele_ip6_to_string(best, buf, sizeof(buf));
+    if (ip) {
+        char buf[IPV6_ADDRESS_TEXT_SIZE];
+        ipv6_address_text(buf, sizeof(buf), ip);
         cJSON_AddStringToObject(json_root, tele_id, buf);
     }
 
@@ -236,7 +247,7 @@ void thread_tele_log_network(void) {
     for (uint8_t i = 0; i < data->addresses_num; i++) {
         const char *type = data->address_types[i];
         if (type && strcmp(type, "rloc") == 0) {
-            rloc16 = (data->addresses[i][14] << 8) | data->addresses[i][15];
+            rloc16 = (data->addresses[i].bytes[14] << 8) | data->addresses[i].bytes[15];
             break;
         }
     }

@@ -553,7 +553,7 @@
     }
     function nwAskForget() {
       var th = (state.tele || {}).thread || {};
-      var br = th.omr != null || th.devices != null;
+      var br = th.devices != null;
       $("nw-dlg-title").textContent = 'Forget "' + (th.network || "network") + '"?';
       $("nw-dlg-text").textContent = "This device leaves the network, erases its dataset and restarts. To come back it has to join through a commissioner." +
         (br ? "" : " A page reached over Thread stops responding.");
@@ -660,7 +660,7 @@
         cnt(mle, "partition_changes", "Partition change", "Times the network split or merged.")]);
       add("Radio", "Quality of the 802.15.4 radio link. Ratios are of frames sent or received.", [
         ps("Retries", mac.tx_retry, mac.tx_total, 25, 50, "Frames sent again because no acknowledgement came, % of frames sent."),
-        ps("CCA busy", mac.tx_err_cca, mac.tx_total, 25, 50, "Sends delayed because the channel was busy (CCA), % of frames sent."),
+        ps("Busy channel", mac.tx_err_busy, mac.tx_total, 1, 5, "Frames not sent because the channel stayed busy, % of frames sent."),
         ps("Lost", mac.tx_max_retry, mac.tx_total, 1, 5, "Frames dropped after all retries without acknowledgement, % of frames sent."),
         ps("CRC", mac.rx_err_fcs, mac.rx_total, 2, 5, "Received frames with a bad checksum, % of frames received."),
         num(mac.cca_fail_pct) ? st("Recent CCA", mac.cca_fail_pct.toFixed(1) + "%", lvl(mac.cca_fail_pct, 20, 40), "Busy-channel rate of the latest frames only, not since start.") : null,
@@ -678,6 +678,12 @@
         cnt(buf, "reassembly", "Reassembly", "Buffers held by fragments waiting for the rest of a packet.")]);
       add("Parent", "The link to the router this device is attached to.", [
         num(th.parent_rssi) ? st("Signal", String(th.parent_rssi).replace("-", "−") + " dBm", th.parent_rssi >= -70 ? G : th.parent_rssi >= -80 ? A : C, "Average strength of the signal from the parent, in dBm. Closer to 0 is better.") : null]);
+      var srp = th.srp && typeof th.srp === "object" ? th.srp : null;
+      if (srp || th.nat64 != null) add("Network services", "What this device uses from the border routers.", [
+        srp && srp.state ? st("SRP", srp.state, srp.state === "registered" ? G : A, "Registration of this device's name at a border router (Service Registration Protocol).") : null,
+        srp && srp.service ? st("Service", srp.service + (num(srp.port) ? " · port " + srp.port : ""), "", "The service this device registered.") : null,
+        srp && srp.server ? st("Server", srp.server, "", "Address of the SRP server this device is registered at.") : null,
+        st("NAT64", th.nat64 != null ? th.nat64 : "none", th.nat64 != null ? G : A, "Prefix through which the device reaches IPv4 addresses via a border router. None: no internet over Thread.")]);
       if (br) add("Border Router", "Traffic and state between Thread and the home network.", [
         state("Routing", br.state, "State of border routing: running, stopped, disabled or uninitialized."),
         state("SRP", br.srp, "Whether devices can register their names here (Service Registration Protocol)."),
@@ -756,10 +762,10 @@
       $("th-baid-row").hidden = th.ba_id == null;
       $("th-omr-row").hidden = th.omr == null;
       $("th-dev-cell").hidden = th.devices == null;
-      $("th-title-rest").textContent = (th.omr != null || th.devices != null) ? "Thread Border Router" : "Thread";
+      $("th-title-rest").textContent = th.devices != null ? "Thread Border Router" : "Thread";
 
       // IPv6
-      $("th-omr").textContent = val(th.omr);
+      $("th-omr").textContent = val(th.omr) + (th.omr_own == null ? "" : th.omr_own ? " (own)" : " (other)");
       var addrs = Array.isArray(th.addresses) ? stable("addr", th.addresses, function (a) { return String(a && typeof a === "object" ? a.ip : a); }) : [];
       $("th-addr-count").textContent = addrs.length;
       setHTML("th-addr-list", addrs.length

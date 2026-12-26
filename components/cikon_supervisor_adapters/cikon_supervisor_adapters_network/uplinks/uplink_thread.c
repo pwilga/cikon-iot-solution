@@ -84,6 +84,8 @@ static esp_err_t uplink_thread_start(void) {
                                                         &ot_event_instance));
 
     thread_network_start(get_device_info()->id);
+    // The state from the start, not after the first 10 s
+    thread_data_update();
     return ESP_OK;
 }
 

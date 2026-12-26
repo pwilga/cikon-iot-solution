@@ -5,6 +5,8 @@
 
 #include "sdkconfig.h"
 
+#include "ipv6_helpers.h"
+
 #define THREAD_DATA_MAX_ADDRESSES 8
 #define THREAD_DATA_MAX_DEVICES 16
 
@@ -32,11 +34,14 @@ typedef struct {
     uint8_t ba_id[16];
     bool has_ba_id;
 #endif
-#if CONFIG_OPENTHREAD_BORDER_ROUTER
-    uint8_t omr[16];
+    // The OMR prefix the network uses: a border router's favored one; a device's is the one of its
+    // first OMR address in the network data
+    ipv6_address_t omr;
     uint8_t omr_length; // 0 when there is none
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    bool omr_own; // the prefix is this border router's own, not another's
 #endif
-    uint8_t addresses[THREAD_DATA_MAX_ADDRESSES][16];
+    ipv6_address_t addresses[THREAD_DATA_MAX_ADDRESSES];
     const char *address_types[THREAD_DATA_MAX_ADDRESSES]; // NULL when none fits
     uint8_t addresses_num;
     // The border router that publishes the prefix of the first OMR address,
@@ -100,9 +105,23 @@ typedef struct {
 #endif
     struct {
         char name[32];
-        uint8_t ip[16]; // all zeros when the device registered none
+        ipv6_address_t ip; // all zeros when the device registered none
     } devices[THREAD_DATA_MAX_DEVICES];
     uint8_t devices_num;
+#else
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+    struct {
+        bool running;
+        // Of the host: 0 to add, 1 adding, 2 to refresh, 3 refreshing, 4 to remove, 5 removing,
+        // 6 registered, 7 removed
+        uint8_t state;
+        ipv6_address_t server; // all zeros while there is none
+        const char *service;   // the type of the first service, e.g. "_http._tcp"; NULL without one
+        uint16_t service_port;
+    } srp;
+#endif
+    ipv6_address_t nat64;
+    uint8_t nat64_length; // 0 when the network has no NAT64 prefix
 #endif
 } thread_data_t;
 
@@ -123,3 +142,12 @@ const thread_data_t *thread_data_lock(void);
 
 /** @brief Give back the state taken with thread_data_lock(). */
 void thread_data_unlock(void);
+
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER && CONFIG_OPENTHREAD_SRP_CLIENT
+/**
+ * @brief The state of the SRP client of a taken state as a word.
+ *
+ * @return "off" while the client does not run, else e.g. "registering" or "registered"
+ */
+const char *thread_data_srp_state_text(const thread_data_t *data);
+#endif
