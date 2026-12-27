@@ -573,9 +573,28 @@ static void ui_page_device_link_icon_set(const lv_image_dsc_t *icon, uint32_t co
         lv_image_set_src(ui_page_device_link_icon, icon);
     }
     lv_obj_set_style_image_recolor(ui_page_device_link_icon, lv_color_hex(color), 0);
+    lv_obj_set_style_image_opa(ui_page_device_link_icon, LV_OPA_COVER, 0);
     lv_obj_set_style_translate_y(ui_page_device_link_icon, shift, 0);
     lv_image_set_scale(ui_page_device_link_icon, scale);
     lv_obj_set_hidden(ui_page_device_link_icon, false);
+}
+
+// The uplink the device is set up to use, crossed out and dimmed while it is down
+static void ui_page_device_link_down(int32_t uplink) {
+    if (uplink == UI_NET_ETHERNET) {
+        ui_page_device_link_icon_set(&ui_icon_ethernet_off, ui_skin->muted, 1, LV_SCALE_NONE);
+        lv_label_set_text(ui_page_device_link_name, "Ethernet");
+    } else if (uplink == UI_NET_WIFI) {
+        ui_page_device_link_icon_set(&ui_icon_wifi_off, ui_skin->muted, -1, LV_SCALE_NONE);
+        lv_label_set_text(ui_page_device_link_name, "Wi-Fi");
+    } else {
+        ui_page_device_link_icon_set(&ui_icon_thread_off, ui_skin->muted, 1, 176);
+        lv_label_set_text(ui_page_device_link_name, "Thread");
+    }
+    lv_obj_set_style_image_opa(ui_page_device_link_icon, 115, 0);
+    lv_label_set_text(ui_page_device_link_detail, "ROZŁĄCZONY");
+    lv_obj_set_hidden(ui_page_device_link_detail, false);
+    lv_obj_set_hidden(ui_page_device_ip_row, true);
 }
 
 // The uplink first, like the network adapter picks it: Ethernet, Wi-Fi, Thread
@@ -585,8 +604,13 @@ static void ui_page_device_link_update_cb(lv_observer_t *observer, lv_subject_t 
     static const lv_image_dsc_t *const levels[] = {&ui_icon_wifi_1, &ui_icon_wifi_2,
                                                    &ui_icon_wifi_3, &ui_icon_wifi_4};
     int32_t net = lv_subject_get_int(ui_subjects.net);
+    int32_t uplink = lv_subject_get_int(ui_subjects.uplink);
     const char *ip = lv_subject_get_string(ui_subjects.ip);
     bool detail = false;
+    if (uplink != 0 && !(net & uplink)) {
+        ui_page_device_link_down(uplink);
+        return;
+    }
     if (net & UI_NET_ETHERNET) {
         ui_page_device_link_icon_set(&ui_icon_ethernet, ui_skin->link_ethernet, 1, LV_SCALE_NONE);
         lv_label_set_text(ui_page_device_link_name, "Ethernet");
@@ -635,6 +659,7 @@ static void ui_page_device_network_card_create(lv_obj_t *parent) {
     lv_obj_set_style_text_color(ui_page_device_ip, lv_color_hex(ui_skin->text), 0);
 
     lv_subject_add_observer_obj(ui_subjects.net, ui_page_device_link_update_cb, card, NULL);
+    lv_subject_add_observer_obj(ui_subjects.uplink, ui_page_device_link_update_cb, card, NULL);
     lv_subject_add_observer_obj(ui_subjects.wifi_rssi, ui_page_device_link_update_cb, card, NULL);
     lv_subject_add_observer_obj(ui_subjects.ssid, ui_page_device_link_update_cb, card, NULL);
     lv_subject_add_observer_obj(ui_subjects.ip, ui_page_device_link_update_cb, card, NULL);

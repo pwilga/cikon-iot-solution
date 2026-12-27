@@ -24,18 +24,39 @@ POLISH = [0xD3, 0xF3, 0x104, 0x105, 0x106, 0x107, 0x118, 0x119, 0x141, 0x142, 0x
           0x15A, 0x15B, 0x179, 0x17A, 0x17B, 0x17C]
 DIGITS = [ord(c) for c in "0123456789"]
 UPPER = [ord(c) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+# · – › ← →
+SIGNS = [0xB7, 0x2013, 0x203A, 0x2190, 0x2192]
+TEXT = ASCII + DEGREE + POLISH + SIGNS
 
-# symbol, file, size in px, code points, the font with the symbols
+# The fonts are a type scale. The name says the role of the text and its step within the role, from
+# the largest: l, m, s. The size is set only here, so a font can grow or shrink and keep its name.
+#
+#   display  large numbers, only the signs they need
+#   title    headings, SemiBold
+#   body     running text and values, Medium
+#   label    captions and the names of things, SemiBold
+#
+# symbol, file, size in px, code points, the font with the symbols, digits of one width (a number
+# that changes does not move what stands beside it)
 FONTS = [
-    ("ui_font_text", "Montserrat-Medium.ttf", 24, ASCII + DEGREE + POLISH, "lv_font_montserrat_24"),
-    ("ui_font_bold", "Montserrat-SemiBold.ttf", 24, ASCII + DEGREE + POLISH,
-     "lv_font_montserrat_24"),
-    ("ui_font_clock", "Montserrat-Medium.ttf", 48, DIGITS + [ord(":"), ord(" ")], None),
-    ("ui_font_temp", "Montserrat-Medium.ttf", 120, DIGITS + [ord("-")] + DEGREE, None),
-    ("ui_font_caption", "Montserrat-SemiBold.ttf", 15, ASCII + DEGREE + POLISH, None),
+    # the temperature of the weather card
+    ("ui_font_display_l", "Montserrat-Medium.ttf", 120, DIGITS + [ord("-")] + DEGREE, None,
+     False),
+    # the clock
+    ("ui_font_display_m", "Montserrat-Medium.ttf", 48, DIGITS + [ord(":"), ord(" ")], None, True),
     # the large numbers and the name of the chip
-    ("ui_font_value", "Montserrat-Medium.ttf", 40, DIGITS + UPPER + [ord(c) for c in " -,."],
-     None),
+    ("ui_font_display_s", "Montserrat-Medium.ttf", 40,
+     DIGITS + UPPER + [ord(c) for c in " -,."], None, True),
+    ("ui_font_title", "Montserrat-SemiBold.ttf", 24, TEXT, "lv_font_montserrat_24", True),
+    ("ui_font_body_l", "Montserrat-Medium.ttf", 24, TEXT, "lv_font_montserrat_24", False),
+    # the name of a row in a card
+    ("ui_font_body_m", "Montserrat-Medium.ttf", 15, TEXT, None, True),
+    # a note beside a value
+    ("ui_font_body_s", "Montserrat-Medium.ttf", 13, TEXT, None, True),
+    # captions in capitals
+    ("ui_font_label_l", "Montserrat-SemiBold.ttf", 15, TEXT, None, True),
+    # the title of a part of a card
+    ("ui_font_label_s", "Montserrat-SemiBold.ttf", 13, TEXT, None, True),
 ]
 
 
@@ -64,10 +85,21 @@ def height_of(glyphs, codepoint):
     return h + ofs_y
 
 
-def font_source(symbol, path, size, codepoints, symbols):
+def tabular(glyphs):
+    """Gives the digits the advance of the widest one, each drawn in the middle of it."""
+    widest = max(glyphs[cp][0] for cp in DIGITS if cp in glyphs)
+    for cp in DIGITS:
+        if cp in glyphs:
+            advance, w, h, ofs_x, ofs_y, data = glyphs[cp]
+            glyphs[cp] = (widest, w, h, ofs_x + round((widest - advance) / 32), ofs_y, data)
+
+
+def font_source(symbol, path, size, codepoints, symbols, digits_tabular):
     font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
     codepoints = sorted(set(codepoints))
     glyphs = {cp: render(font, size, cp) for cp in codepoints}
+    if digits_tabular:
+        tabular(glyphs)
 
     bitmap = bytearray()
     entries = ["    {.bitmap_index = 0, .adv_w = 0, .box_w = 0, .box_h = 0, .ofs_x = 0, "
@@ -137,8 +169,9 @@ def main():
            "#if LV_FONT_MONTSERRAT_24\n#define UI_SYMBOLS (&lv_font_montserrat_24)\n#else\n"
            "#define UI_SYMBOLS NULL\n#endif\n\n"]
     total = 0
-    for symbol, name, size, codepoints, symbols in FONTS:
-        text, size_bytes = font_source(symbol, source / name, size, codepoints, symbols)
+    for symbol, name, size, codepoints, symbols, digits_tabular in FONTS:
+        text, size_bytes = font_source(symbol, source / name, size, codepoints, symbols,
+                                       digits_tabular)
         out.append(text)
         total += size_bytes
         print(f"{symbol}: {size_bytes} bytes of bitmaps")

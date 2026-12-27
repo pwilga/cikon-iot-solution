@@ -12,22 +12,32 @@
 #define UI_PAD 24
 #define UI_GAP 20
 
-// Montserrat with the Polish letters, the clock and the temperature have only their digits
-#define UI_FONT_TEXT (&ui_font_text)
-#define UI_FONT_BOLD (&ui_font_bold)
-#define UI_FONT_CLOCK (&ui_font_clock)
-#define UI_FONT_TEMP (&ui_font_temp)
-#define UI_FONT_CAPTION (&ui_font_caption)
-#define UI_FONT_VALUE (&ui_font_value)
+// The fonts are a type scale, Montserrat with the Polish letters. The name says the role of the
+// text and its step within the role, from the largest: l, m, s.
+//   display  large numbers, only the signs they need
+//   title    headings
+//   body     running text and values
+//   label    captions and the names of things
+#define UI_FONT_DISPLAY_L (&ui_font_display_l)
+#define UI_FONT_DISPLAY_M (&ui_font_display_m)
+#define UI_FONT_DISPLAY_S (&ui_font_display_s)
+#define UI_FONT_TITLE (&ui_font_title)
+#define UI_FONT_BODY_L (&ui_font_body_l)
+#define UI_FONT_BODY_M (&ui_font_body_m)
+#define UI_FONT_BODY_S (&ui_font_body_s)
+#define UI_FONT_LABEL_L (&ui_font_label_l)
+#define UI_FONT_LABEL_S (&ui_font_label_s)
 
 // Every color of the screen is here
 typedef struct {
     uint32_t background, card, card_on, text, muted, accent, track;
+    // A count of errors while there are any
+    uint32_t bad;
     // The border of a button while its device is off
     uint32_t tile_edge;
     // A pastel for each button, the forecast's highest and lowest temperatures
     uint32_t lamp, ceiling, strip, day_max, day_min;
-    uint32_t link_wifi, link_ethernet, link_thread;
+    uint32_t link_wifi, link_ethernet, link_thread, link_internet;
     uint32_t sun, cloud, rain, snow;
     // The icons of the weather details, toned down to suit a dark and a light background
     uint32_t wind, humidity, pressure, precipitation, daylight;
@@ -40,7 +50,8 @@ extern ui_subjects_t ui_subjects;
 extern lv_style_t ui_style_screen, ui_style_card, ui_style_tile, ui_style_tile_on,
     ui_style_tile_pressed, ui_style_forecast, ui_style_text, ui_style_bold, ui_style_clock,
     ui_style_temp, ui_style_muted, ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input,
-    ui_style_caption, ui_style_value;
+    ui_style_caption, ui_style_value, ui_style_body_m, ui_style_body_s, ui_style_label_s,
+    ui_style_label_l;
 
 // ---- building blocks, ui.c ----
 
@@ -51,6 +62,8 @@ lv_obj_t *ui_label_text(lv_obj_t *parent, const lv_style_t *style, const char *t
 lv_obj_t *ui_label_right(lv_obj_t *parent, const lv_style_t *style);
 lv_obj_t *ui_flex(lv_obj_t *parent, lv_flex_flow_t flow, lv_flex_align_t main_place,
                   lv_flex_align_t cross_place, int32_t gap);
+// The opposite of lv_obj_set_hidden, for lv_obj_bind_bool: shown while the subject is not 0
+void ui_obj_set_shown(lv_obj_t *obj, bool shown);
 // How many arcs of the Wi-Fi icon the signal lights, 1 to 4
 int ui_wifi_level(int32_t rssi);
 
@@ -60,10 +73,14 @@ int ui_wifi_level(int32_t rssi);
 void ui_page_home_create(lv_obj_t *page);
 // ui_page_device.c: the memory, the processor and the uplink
 void ui_page_device_create(lv_obj_t *page);
+// ui_page_thread.c: the Thread network
+void ui_page_thread_create(lv_obj_t *page);
 // ui_card_weather.c: the weather card and the details card, side by side in `parent`
 void ui_card_weather_create(lv_obj_t *parent);
 // ui_sheet_strip.c: opens the sheet of the LED strip, the click of its button
 void ui_sheet_strip_open_cb(lv_event_t *event);
+// ui_dialog_thread.c: opens the question before leaving the Thread network, the click of its pill
+void ui_dialog_thread_open_cb(lv_event_t *event);
 
 // ---- assets, generated, in assets/ ----
 
@@ -76,6 +93,9 @@ extern const lv_image_dsc_t ui_icon_wifi_2;
 extern const lv_image_dsc_t ui_icon_wifi_3;
 extern const lv_image_dsc_t ui_icon_wifi_4;
 extern const lv_image_dsc_t ui_icon_ethernet;
+extern const lv_image_dsc_t ui_icon_wifi_off; // crossed out: the link is down
+extern const lv_image_dsc_t ui_icon_ethernet_off;
+extern const lv_image_dsc_t ui_icon_thread_off;
 extern const lv_image_dsc_t ui_icon_thread;
 extern const lv_image_dsc_t ui_icon_radio_wifi;
 extern const lv_image_dsc_t ui_icon_radio_bluetooth;
@@ -94,14 +114,27 @@ extern const lv_image_dsc_t ui_icon_gauge;
 extern const lv_image_dsc_t ui_icon_umbrella;
 extern const lv_image_dsc_t ui_icon_horizon;
 extern const lv_image_dsc_t ui_icon_leaf;
+// The stops on the way from Thread to the internet
+extern const lv_image_dsc_t ui_icon_node_device;
+extern const lv_image_dsc_t ui_icon_node_mesh;
+extern const lv_image_dsc_t ui_icon_node_router;
+extern const lv_image_dsc_t ui_icon_node_border_router;
+extern const lv_image_dsc_t ui_icon_node_ethernet;
+extern const lv_image_dsc_t ui_icon_node_wifi;
+extern const lv_image_dsc_t ui_icon_node_ethernet_off;
+extern const lv_image_dsc_t ui_icon_node_wifi_off;
+extern const lv_image_dsc_t ui_icon_node_internet;
 
 // Montserrat with the Polish letters, drawn by tools/ui_fonts/make_fonts.py
-extern const lv_font_t ui_font_text;
-extern const lv_font_t ui_font_bold;
-extern const lv_font_t ui_font_clock; // digits and the colon
-extern const lv_font_t ui_font_temp;  // digits, the minus and the degree
-extern const lv_font_t ui_font_caption;
-extern const lv_font_t ui_font_value; // digits, capitals, the minus, the comma and the dot
+extern const lv_font_t ui_font_display_l; // digits, the minus and the degree
+extern const lv_font_t ui_font_display_m; // digits and the colon
+extern const lv_font_t ui_font_display_s; // digits, capitals, the minus, the comma and the dot
+extern const lv_font_t ui_font_title;
+extern const lv_font_t ui_font_body_l;
+extern const lv_font_t ui_font_body_m;
+extern const lv_font_t ui_font_body_s;
+extern const lv_font_t ui_font_label_l;
+extern const lv_font_t ui_font_label_s;
 
 #if LV_USE_LOTTIE
 // Lottie JSON, made by tools/ui_icons/lottie_to_c.py

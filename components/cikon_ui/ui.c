@@ -1,6 +1,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "sdkconfig.h"
+
 #include "ui_internal.h"
 
 static const ui_skin_t ui_skin_dark = {
@@ -11,6 +13,7 @@ static const ui_skin_t ui_skin_dark = {
     .muted = 0xA3A9C4,
     .accent = 0xFFB547,
     .track = 0x394554,
+    .bad = 0xCC6B70,
     .tile_edge = 0x1C2331,
     .lamp = 0xFFB38A,
     .ceiling = 0x8EDB8E,
@@ -20,6 +23,7 @@ static const ui_skin_t ui_skin_dark = {
     .link_wifi = 0x5F9EA8,
     .link_ethernet = 0x6FAE84,
     .link_thread = 0xA98AD0,
+    .link_internet = 0x8FC1F0,
     .sun = 0xFFB547,
     .cloud = 0xE3E9F0,
     .rain = 0x6BAEE8,
@@ -39,11 +43,16 @@ ui_subjects_t ui_subjects;
 lv_style_t ui_style_screen, ui_style_card, ui_style_tile, ui_style_tile_on, ui_style_tile_pressed,
     ui_style_forecast, ui_style_text, ui_style_bold, ui_style_clock, ui_style_temp, ui_style_muted,
     ui_style_track, ui_style_accent, ui_style_sheet, ui_style_input, ui_style_caption,
-    ui_style_value;
+    ui_style_value, ui_style_body_m, ui_style_body_s, ui_style_label_s, ui_style_label_l;
 static lv_style_transition_dsc_t ui_tile_transition;
 
-// The pages side by side, the dots under them say which one is shown
+// The pages side by side, the dots under them say which one is shown. The Thread page only where
+// Thread runs
+#if CONFIG_OPENTHREAD_ENABLED
+#define UI_PAGES 3
+#else
 #define UI_PAGES 2
+#endif
 static lv_obj_t *ui_pages[UI_PAGES];
 static lv_obj_t *ui_page_dots[UI_PAGES];
 
@@ -86,6 +95,8 @@ lv_obj_t *ui_flex(lv_obj_t *parent, lv_flex_flow_t flow, lv_flex_align_t main_pl
     lv_obj_set_style_pad_column(obj, gap, 0);
     return obj;
 }
+
+void ui_obj_set_shown(lv_obj_t *obj, bool shown) { lv_obj_set_hidden(obj, !shown); }
 
 int ui_wifi_level(int32_t rssi) {
     return rssi >= -55 ? 4 : (rssi >= -67 ? 3 : (rssi >= -78 ? 2 : 1));
@@ -134,37 +145,58 @@ static void ui_styles_init(void) {
 
     lv_style_init(&ui_style_text);
     lv_style_set_text_color(&ui_style_text, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_text, UI_FONT_TEXT);
+    lv_style_set_text_font(&ui_style_text, UI_FONT_BODY_L);
 
     lv_style_init(&ui_style_bold);
     lv_style_set_text_color(&ui_style_bold, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_bold, UI_FONT_BOLD);
+    lv_style_set_text_font(&ui_style_bold, UI_FONT_TITLE);
 
     lv_style_init(&ui_style_clock);
     lv_style_set_text_color(&ui_style_clock, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_clock, UI_FONT_CLOCK);
+    lv_style_set_text_font(&ui_style_clock, UI_FONT_DISPLAY_M);
 
     lv_style_init(&ui_style_temp);
     lv_style_set_text_color(&ui_style_temp, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_temp, UI_FONT_TEMP);
+    lv_style_set_text_font(&ui_style_temp, UI_FONT_DISPLAY_L);
 
     lv_style_init(&ui_style_muted);
     lv_style_set_text_color(&ui_style_muted, lv_color_hex(ui_skin->muted));
-    lv_style_set_text_font(&ui_style_muted, UI_FONT_TEXT);
+    lv_style_set_text_font(&ui_style_muted, UI_FONT_BODY_L);
 
     // Small capitals spaced apart, over a value
     lv_style_init(&ui_style_caption);
     lv_style_set_text_color(&ui_style_caption, lv_color_hex(ui_skin->muted));
-    lv_style_set_text_font(&ui_style_caption, UI_FONT_CAPTION);
+    lv_style_set_text_font(&ui_style_caption, UI_FONT_LABEL_L);
     lv_style_set_text_letter_space(&ui_style_caption, 2);
 
-    // The value font has no accents and no descenders, so its line is lower than the full font's.
+    // The display font has no accents and no descenders, so its line is lower than the full font's.
     // The room is put back, the baseline lands where the full font puts it
     lv_style_init(&ui_style_value);
     lv_style_set_text_color(&ui_style_value, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_value, UI_FONT_VALUE);
+    lv_style_set_text_font(&ui_style_value, UI_FONT_DISPLAY_S);
     lv_style_set_pad_top(&ui_style_value, 8);
     lv_style_set_pad_bottom(&ui_style_value, 3);
+
+    // The name of a row in a card
+    lv_style_init(&ui_style_body_m);
+    lv_style_set_text_color(&ui_style_body_m, lv_color_hex(ui_skin->muted));
+    lv_style_set_text_font(&ui_style_body_m, UI_FONT_BODY_M);
+
+    // A note beside a value
+    lv_style_init(&ui_style_body_s);
+    lv_style_set_text_color(&ui_style_body_s, lv_color_hex(ui_skin->muted));
+    lv_style_set_text_font(&ui_style_body_s, UI_FONT_BODY_S);
+
+    // The title of a part of a card, small capitals
+    lv_style_init(&ui_style_label_s);
+    lv_style_set_text_color(&ui_style_label_s, lv_color_hex(ui_skin->muted));
+    lv_style_set_text_font(&ui_style_label_s, UI_FONT_LABEL_S);
+    lv_style_set_text_letter_space(&ui_style_label_s, 1);
+
+    // A value beside its key
+    lv_style_init(&ui_style_label_l);
+    lv_style_set_text_color(&ui_style_label_l, lv_color_hex(ui_skin->text));
+    lv_style_set_text_font(&ui_style_label_l, UI_FONT_LABEL_L);
 
     lv_style_init(&ui_style_track);
     lv_style_set_bg_color(&ui_style_track, lv_color_hex(ui_skin->track));
@@ -187,7 +219,7 @@ static void ui_styles_init(void) {
     lv_style_set_bg_color(&ui_style_input, lv_color_hex(ui_skin->track));
     lv_style_set_bg_opa(&ui_style_input, LV_OPA_COVER);
     lv_style_set_text_color(&ui_style_input, lv_color_hex(ui_skin->text));
-    lv_style_set_text_font(&ui_style_input, UI_FONT_TEXT);
+    lv_style_set_text_font(&ui_style_input, UI_FONT_BODY_L);
     lv_style_set_radius(&ui_style_input, 14);
     lv_style_set_border_width(&ui_style_input, 0);
     lv_style_set_pad_all(&ui_style_input, 14);
@@ -210,6 +242,8 @@ static void ui_subjects_init(void) {
     ui_subjects.day = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.month = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.net = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.uplink = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.uplink_up = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.wifi_rssi = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_ready = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_kind = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -260,6 +294,79 @@ static void ui_subjects_init(void) {
     ui_subjects.ssid = ui_string_subject(33);
     ui_subjects.ip = ui_string_subject(40);
     ui_subjects.restart = lv_subject_create(LV_SUBJECT_TYPE_INT);
+#if CONFIG_OPENTHREAD_ENABLED
+    ui_subjects.thread_known = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_joined = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_attached = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_leave = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_role = ui_string_subject(12);
+    ui_subjects.thread_network = ui_string_subject(17);
+    ui_subjects.thread_channel = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_panid = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_xpan = ui_string_subject(17);
+    ui_subjects.thread_partition = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_eui64 = ui_string_subject(17);
+    ui_subjects.thread_tx_power = ui_string_subject(12);
+    ui_subjects.thread_omr = ui_string_subject(45);
+    ui_subjects.thread_mac_tx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_retry = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_retry_pct = ui_string_subject(16);
+    ui_subjects.thread_mac_no_ack = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_cca = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_cca_pct = ui_string_subject(16);
+    ui_subjects.thread_mac_busy = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_busy_pct = ui_string_subject(16);
+    ui_subjects.thread_mac_rx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mac_fcs = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ip_tx_ok = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ip_tx_fail = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ip_rx_ok = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ip_rx_fail = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mle_detached = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mle_partitions = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mle_parent_changes = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mle_router = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mle_leader = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_buffers_free = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_buffers_peak = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_buffers_used_pct = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_buffers_peak_pct = lv_subject_create(LV_SUBJECT_TYPE_INT);
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    ui_subjects.thread_traffic = ui_string_subject(40);
+    ui_subjects.thread_ethernet = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_omr_own = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_routing = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_routing_text = ui_string_subject(12);
+    ui_subjects.thread_srp = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_srp_text = ui_string_subject(16);
+    ui_subjects.thread_in_bytes = ui_string_subject(12);
+    ui_subjects.thread_out_bytes = ui_string_subject(12);
+    ui_subjects.thread_in_pkts = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_out_pkts = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ra_rx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ra_tx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_ra_fail = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_rs_rx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_rs_tx = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_rs_fail = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_lan_routers = lv_subject_create(LV_SUBJECT_TYPE_INT);
+#else
+    ui_subjects.thread_radio = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_parent = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_mesh = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_br = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_no_br = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_parent_rssi = ui_string_subject(12);
+    ui_subjects.thread_parent_rloc16 = ui_string_subject(16);
+    ui_subjects.thread_srp_client = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_srp_client_text = ui_string_subject(16);
+    ui_subjects.thread_srp_service = ui_string_subject(32);
+    ui_subjects.thread_srp_server = ui_string_subject(48);
+    ui_subjects.thread_nat64 = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.thread_nat64_text = ui_string_subject(12);
+    ui_subjects.thread_nat64_prefix = ui_string_subject(48);
+#endif
+#endif
 
     // Nothing is known until the adapters feed the screen
     lv_subject_set_int(ui_subjects.hour, -1);
@@ -296,6 +403,9 @@ static void ui_pages_create(lv_obj_t *screen) {
     }
     ui_page_home_create(ui_pages[0]);
     ui_page_device_create(ui_pages[1]);
+#if CONFIG_OPENTHREAD_ENABLED
+    ui_page_thread_create(ui_pages[2]);
+#endif
 
     lv_obj_t *dots =
         ui_flex(screen, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, 8);

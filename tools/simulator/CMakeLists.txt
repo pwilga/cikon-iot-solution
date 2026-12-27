@@ -28,8 +28,10 @@ set(cikon_ui_dir ${CMAKE_CURRENT_SOURCE_DIR}/../../components/cikon_ui)
 file(GLOB cikon_ui_srcs CONFIGURE_DEPENDS ${cikon_ui_dir}/*.c ${cikon_ui_dir}/assets/*.c)
 
 add_executable(simulator main.c mock.c ${cikon_ui_srcs})
+# sdkconfig.h here stands in for the one of a build
 target_include_directories(simulator PRIVATE ${cikon_ui_dir}/include
-                                             ${cikon_ui_dir}/private_include)
+                                             ${cikon_ui_dir}/private_include
+                                             ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(simulator PRIVATE lvgl lv_demos_ext)
 target_compile_definitions(simulator PRIVATE
     SIMULATOR_ASSETS_PATH="${lv_demos_ext_source_dir}/src/high_res/assets")

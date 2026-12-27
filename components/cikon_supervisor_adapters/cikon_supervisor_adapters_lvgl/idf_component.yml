@@ -38,6 +38,17 @@ dependencies:
     path: components/cikon_supervisor_adapters/cikon_supervisor_adapters_weather
     matches:
       - if: "$CONFIG{ENABLE_SUPERVISOR_WEATHER} == True"
+  # The Thread page: the network state
+  cikon_thread:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_thread
+    matches:
+      - if: "$CONFIG{OPENTHREAD_ENABLED} == True"
+  cikon_helpers:
+    git: "https://github.com/pwilga/cikon-iot-solution.git"
+    path: components/cikon_helpers
+    matches:
+      - if: "$CONFIG{OPENTHREAD_ENABLED} == True"
   # Local components are all looked at, also in builds without this adapter: the matches keep
   # LVGL from being downloaded there
   lvgl/lvgl:

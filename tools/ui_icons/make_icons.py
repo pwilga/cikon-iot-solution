@@ -310,6 +310,106 @@ def leaf(size):
     return img
 
 
+# The Thread page draws its icons with a line, round at the ends and the corners, on a box of
+# `side` units
+def line_icon(side, width, paint):
+    def draw(size):
+        img = canvas(size)
+        paint(ImageDraw.Draw(img), size * SS / side, width)
+        return img
+    return draw
+
+
+def path(draw, u, width, points, closed=False):
+    if closed:
+        points = points + points[:1]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        line(draw, u, x0, y0, x1, y1, width)
+
+
+# The line on the outline, half of it out like in SVG
+def ring(draw, u, width, cx, cy, r):
+    outer = r + width / 2
+    draw.ellipse([(cx - outer) * u, (cy - outer) * u, (cx + outer) * u, (cy + outer) * u],
+                 outline=255, width=round(width * u))
+
+
+def frame(draw, u, width, x0, y0, x1, y1, radius):
+    w = width / 2
+    draw.rounded_rectangle([(x0 - w) * u, (y0 - w) * u, (x1 + w) * u, (y1 + w) * u],
+                           radius=(radius + w) * u, outline=255, width=round(width * u))
+
+
+def node_device(d, u, w):  # a screen on its stand
+    frame(d, u, w, 4, 6, 24, 19, 2.5)
+    line(d, u, 10, 23, 18, 23, w)
+    line(d, u, 14, 19, 14, 23, w)
+
+
+def node_router(d, u, w):
+    ring(d, u, w, 14, 14, 4)
+    for x0, y0, x1, y1 in ((14, 4, 14, 10), (14, 18, 14, 24), (4, 14, 10, 14), (18, 14, 24, 14)):
+        line(d, u, x0, y0, x1, y1, w)
+
+
+def node_wifi(d, u, w):
+    dot(d, u, 14, 21, w * 0.8)
+    for radius in (6, 11):
+        d.arc([(14 - radius - w / 2) * u, (21 - radius - w / 2) * u, (14 + radius + w / 2) * u,
+               (21 + radius + w / 2) * u], 225, 315, fill=255, width=round(w * u))
+        for angle in (225, 315):
+            dot(d, u, 14 + radius * math.cos(math.radians(angle)),
+                21 + radius * math.sin(math.radians(angle)), w / 2)
+
+
+def node_mesh(d, u, w):
+    for x, y in ((14, 6), (6, 21), (22, 21)):
+        ring(d, u, w, x, y, 3)
+    line(d, u, 12.4, 8.6, 7.6, 18.4, w)
+    line(d, u, 15.6, 8.6, 20.4, 18.4, w)
+    line(d, u, 9, 21, 19, 21, w)
+
+
+def node_border_router(d, u, w):  # a box with its lights, wired up and down
+    frame(d, u, w, 4, 9, 24, 19, 3)
+    for x in (9, 14, 19):
+        dot(d, u, x, 14, w / 2)
+    for x0, y0, x1, y1 in ((9, 9, 9, 5), (19, 9, 19, 5), (9, 19, 9, 23), (19, 19, 19, 23)):
+        line(d, u, x0, y0, x1, y1, w)
+
+
+def node_ethernet(d, u, w):  # the socket
+    path(d, u, w, [(6, 8), (22, 8), (22, 18), (18, 18), (18, 22), (10, 22), (10, 18), (6, 18)],
+         closed=True)
+    for x in (10, 14, 18):
+        line(d, u, x, 12, x, 14, w)
+
+
+def node_internet(d, u, w):  # the globe
+    ring(d, u, w, 14, 14, 10)
+    line(d, u, 4, 14, 24, 14, w)
+    half = w / 2
+    d.ellipse([(9.5 - half) * u, (4 - half) * u, (18.5 + half) * u, (24 + half) * u], outline=255,
+              width=round(w * u))
+
+
+# A link that is down: a gap cut across the icon, a thin slash in it from the top left down
+def crossed_out(paint):
+    def draw(size):
+        img = paint(size)
+        w, h = img.size
+        d = ImageDraw.Draw(img)
+        x0, y0, x1, y1 = 0.14 * w, 0.12 * h, 0.86 * w, 0.88 * h
+        for fill, width in ((0, 0.19 * w), (255, 0.075 * w)):
+            d.line([x0, y0, x1, y1], fill=fill, width=round(width))
+            for x, y in ((x0, y0), (x1, y1)):
+                d.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=fill)
+        return img
+    return draw
+
+
+NODE_SIZE = 26
+
 ICONS = [
     ("lamp", lamp, TILE_SIZE),
     ("ceiling", ceiling, TILE_SIZE),
@@ -319,6 +419,9 @@ ICONS = [
     ("wifi_3", wifi(3), LINK_SIZE),
     ("wifi_4", wifi(4), LINK_SIZE),
     ("ethernet", ethernet, LINK_SIZE),
+    ("wifi_off", crossed_out(wifi(4)), LINK_SIZE),
+    ("ethernet_off", crossed_out(ethernet), LINK_SIZE),
+    ("thread_off", crossed_out(thread), LINK_SIZE),
     ("thread", thread, LINK_SIZE),
     # The radios of the processor
     ("radio_wifi", wifi(4), RADIO_SIZE),
@@ -339,6 +442,16 @@ ICONS = [
     ("umbrella", umbrella, DETAIL_SIZE),
     ("horizon", horizon, DETAIL_SIZE),
     ("leaf", leaf, DETAIL_SIZE),
+    # The stops on the way from Thread to the internet, on a box of 28 units
+    ("node_device", line_icon(28, 2.2, node_device), NODE_SIZE),
+    ("node_mesh", line_icon(28, 2.2, node_mesh), NODE_SIZE),
+    ("node_router", line_icon(28, 2.2, node_router), NODE_SIZE),
+    ("node_border_router", line_icon(28, 2.2, node_border_router), NODE_SIZE),
+    ("node_ethernet", line_icon(28, 2.2, node_ethernet), NODE_SIZE),
+    ("node_wifi", line_icon(28, 2.2, node_wifi), NODE_SIZE),
+    ("node_ethernet_off", crossed_out(line_icon(28, 2.2, node_ethernet)), NODE_SIZE),
+    ("node_wifi_off", crossed_out(line_icon(28, 2.2, node_wifi)), NODE_SIZE),
+    ("node_internet", line_icon(28, 2.2, node_internet), NODE_SIZE),
 ]
 
 

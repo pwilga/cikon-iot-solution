@@ -4,6 +4,10 @@ set(UI_SRCS "")
 if(CONFIG_ENABLE_SUPERVISOR_LVGL)
     list(APPEND UI_SRCS "ui.c" "ui_page_home.c" "ui_page_device.c" "ui_card_weather.c" "ui_sheet_strip.c"
          "assets/ui_fonts.c" "assets/ui_icons.c" "assets/ui_weather_anim.c")
+    # The Thread page only where Thread runs
+    if(CONFIG_OPENTHREAD_ENABLED)
+        list(APPEND UI_SRCS "ui_page_thread.c" "ui_dialog_thread.c")
+    endif()
 endif()
 
 idf_component_register(

@@ -40,11 +40,17 @@ static void ui_page_home_date_update_cb(lv_observer_t *observer, lv_subject_t *s
 // ---- networks ----
 
 // The icon of a link in its color
-static void ui_page_home_net_item(const lv_image_dsc_t *symbol, uint32_t color) {
+static lv_obj_t *ui_page_home_net_item(const lv_image_dsc_t *symbol, uint32_t color) {
     lv_obj_t *image = lv_image_create(ui_page_home_net_box);
     lv_image_set_src(image, symbol);
     lv_obj_set_style_image_recolor(image, lv_color_hex(color), 0);
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+    return image;
+}
+
+// The crossed out icon of the uplink while it is down, dimmed
+static void ui_page_home_net_off(const lv_image_dsc_t *symbol) {
+    lv_obj_set_style_image_opa(ui_page_home_net_item(symbol, ui_skin->muted), 115, 0);
 }
 
 // The whole icon dark, the arcs the signal reaches lit over it
@@ -68,28 +74,41 @@ static void ui_page_home_net_update_cb(lv_observer_t *observer, lv_subject_t *su
     (void)subject;
     // The signal moves by a dB or two all the time, the bar is drawn again only for a new level
     static int32_t shown_net = -1;
+    static int32_t shown_uplink = -1;
     static int shown_level = -1;
     int32_t net = lv_subject_get_int(ui_subjects.net);
+    int32_t uplink = lv_subject_get_int(ui_subjects.uplink);
     int32_t rssi = lv_subject_get_int(ui_subjects.wifi_rssi);
     int level = ui_wifi_level(rssi);
-    if (net == shown_net && (!(net & UI_NET_WIFI) || level == shown_level)) {
+    if (net == shown_net && uplink == shown_uplink &&
+        (!(net & UI_NET_WIFI) || level == shown_level)) {
         return;
     }
     shown_net = net;
+    shown_uplink = uplink;
     shown_level = level;
 
+    // The uplink stays while it is down, crossed out, so the Thread network of a border router
+    // is not taken for it
+    int32_t down = uplink & ~net;
     lv_obj_clean(ui_page_home_net_box);
-    if (net == 0) {
+    if (net == 0 && down == 0) {
         ui_label_text(ui_page_home_net_box, &ui_style_muted, "Brak sieci");
     }
     if (net & UI_NET_WIFI) {
         ui_page_home_net_wifi(level);
+    } else if (down & UI_NET_WIFI) {
+        ui_page_home_net_off(&ui_icon_wifi_off);
     }
     if (net & UI_NET_ETHERNET) {
         ui_page_home_net_item(&ui_icon_ethernet, ui_skin->link_ethernet);
+    } else if (down & UI_NET_ETHERNET) {
+        ui_page_home_net_off(&ui_icon_ethernet_off);
     }
     if (net & UI_NET_THREAD) {
         ui_page_home_net_item(&ui_icon_thread, ui_skin->link_thread);
+    } else if (down & UI_NET_THREAD) {
+        ui_page_home_net_off(&ui_icon_thread_off);
     }
 }
 
@@ -167,6 +186,8 @@ void ui_page_home_create(lv_obj_t *page) {
         ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28);
     lv_subject_add_observer_obj(ui_subjects.net, ui_page_home_net_update_cb, ui_page_home_net_box,
                                 NULL);
+    lv_subject_add_observer_obj(ui_subjects.uplink, ui_page_home_net_update_cb,
+                                ui_page_home_net_box, NULL);
     lv_subject_add_observer_obj(ui_subjects.wifi_rssi, ui_page_home_net_update_cb,
                                 ui_page_home_net_box, NULL);
 

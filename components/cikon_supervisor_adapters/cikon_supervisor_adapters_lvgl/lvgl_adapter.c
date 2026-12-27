@@ -17,6 +17,9 @@
 #include "network_adapter.h"
 #endif
 #include "platform_services.h"
+#if CONFIG_OPENTHREAD_ENABLED
+#include "thread_data.h"
+#endif
 #include "ui.h"
 #ifndef CONFIG_TOUCH_NONE
 #include "touch.h"
@@ -115,8 +118,14 @@ static void lvgl_adapter_show_networks(void) {
     network_adapter_get_links(&links);
     lv_subject_set_int(lvgl_adapter_subjects->wifi_rssi, links.wifi_rssi);
     lv_subject_set_int(lvgl_adapter_subjects->net, links.active_links);
+    lv_subject_set_int(lvgl_adapter_subjects->uplink, links.uplink);
+    lv_subject_set_int(lvgl_adapter_subjects->uplink_up, (links.active_links & links.uplink) != 0);
     lvgl_adapter_set_string(lvgl_adapter_subjects->ssid, links.wifi_ssid);
     lvgl_adapter_set_string(lvgl_adapter_subjects->ip, links.ip);
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    lv_subject_set_int(lvgl_adapter_subjects->thread_ethernet,
+                       links.uplink == ACTIVE_LINK_ETHERNET);
+#endif
 }
 #endif
 
@@ -230,6 +239,263 @@ static void lvgl_adapter_show_device(void) {
     lv_subject_set_int(s->dram_block, get_dram_largest_free_block());
 }
 
+#if CONFIG_OPENTHREAD_ENABLED
+// Two hex digits for each byte
+static void lvgl_adapter_hex(char *buf, const uint8_t *bytes, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        snprintf(&buf[i * 2], 3, "%02x", bytes[i]);
+    }
+}
+
+#if !CONFIG_OPENTHREAD_BORDER_ROUTER
+// A child's RLOC16 is its parent's with the child ID in the low bits, so the parent is known from
+// the child's RLOC address. -1 without one
+static int32_t lvgl_adapter_parent_rloc16(const thread_data_t *data) {
+    for (uint8_t i = 0; i < data->addresses_num; i++) {
+        const char *type = data->address_types[i];
+        if (type && strcmp(type, "rloc") == 0) {
+            const uint8_t *rloc = data->addresses[i].bytes;
+            return ((rloc[14] << 8) | rloc[15]) & 0xfc00;
+        }
+    }
+    return -1;
+}
+#endif
+
+#if CONFIG_OPENTHREAD_BORDER_ROUTER && CONFIG_THREAD_TELE_COUNTERS
+// "512 B", "12.4 KB", "77.8 MB"
+static void lvgl_adapter_bytes_text(char *buf, size_t len, uint64_t bytes) {
+    static const char *const units[] = {"KB", "MB", "GB"};
+    if (bytes < 1024) {
+        snprintf(buf, len, "%u B", (unsigned)bytes);
+        return;
+    }
+
+    int unit = 0;
+    uint64_t scale = 1024;
+    while (unit < 2 && bytes >= scale * 1024) {
+        scale *= 1024;
+        unit++;
+    }
+    uint64_t tenths = bytes * 10 / scale;
+    snprintf(buf, len, "%lu.%lu %s", (unsigned long)(tenths / 10), (unsigned long)(tenths % 10),
+             units[unit]);
+}
+
+// "→ 2.1 KB/s · ← 0.4 KB/s": what went through the border router since the previous call. Empty
+// the first time and when the counters went back
+static void lvgl_adapter_rate_text(char *buf, size_t len, uint64_t out_bytes, uint64_t in_bytes) {
+    static bool lvgl_adapter_rate_known = false;
+    static uint64_t lvgl_adapter_rate_out = 0;
+    static uint64_t lvgl_adapter_rate_in = 0;
+    static uint32_t lvgl_adapter_rate_tick = 0;
+    uint32_t ms = lv_tick_elaps(lvgl_adapter_rate_tick);
+
+    buf[0] = '\0';
+    if (lvgl_adapter_rate_known && ms > 0 && out_bytes >= lvgl_adapter_rate_out &&
+        in_bytes >= lvgl_adapter_rate_in) {
+        char out[16];
+        char in[16];
+        lvgl_adapter_bytes_text(out, sizeof(out), (out_bytes - lvgl_adapter_rate_out) * 1000 / ms);
+        lvgl_adapter_bytes_text(in, sizeof(in), (in_bytes - lvgl_adapter_rate_in) * 1000 / ms);
+        snprintf(buf, len, "\xE2\x86\x92 %s/s \xC2\xB7 \xE2\x86\x90 %s/s", out, in);
+    }
+    lvgl_adapter_rate_known = true;
+    lvgl_adapter_rate_out = out_bytes;
+    lvgl_adapter_rate_in = in_bytes;
+    lvgl_adapter_rate_tick = lv_tick_get();
+}
+#endif
+
+#if CONFIG_THREAD_TELE_COUNTERS
+// "· 3.1 %", the share of a count in a total. Empty without a total
+static void lvgl_adapter_share_text(lv_subject_t *subject, uint32_t part, uint32_t total) {
+    char buf[16] = "";
+    if (total > 0) {
+        uint64_t tenths = (uint64_t)part * 1000 / total;
+        snprintf(buf, sizeof(buf), "\xC2\xB7 %lu.%lu %%", (unsigned long)(tenths / 10),
+                 (unsigned long)(tenths % 10));
+    }
+    lvgl_adapter_set_string(subject, buf);
+}
+
+// The counters of the radio, of the IP packets, of the mesh and of the message buffers
+static void lvgl_adapter_show_thread_counters(const ui_subjects_t *s, const thread_data_t *data) {
+    lv_subject_set_int(s->thread_mac_tx, (int32_t)data->mac.tx_total);
+    lv_subject_set_int(s->thread_mac_retry, (int32_t)data->mac.tx_retry);
+    lvgl_adapter_share_text(s->thread_mac_retry_pct, data->mac.tx_retry, data->mac.tx_total);
+    lv_subject_set_int(s->thread_mac_no_ack, (int32_t)data->mac.tx_max_retry);
+    lv_subject_set_int(s->thread_mac_cca, (int32_t)data->mac.tx_err_cca);
+    lvgl_adapter_share_text(s->thread_mac_cca_pct, data->mac.cca_fail, UINT16_MAX);
+    lv_subject_set_int(s->thread_mac_busy, (int32_t)data->mac.tx_err_busy);
+    lvgl_adapter_share_text(s->thread_mac_busy_pct, data->mac.tx_err_busy, data->mac.tx_total);
+    lv_subject_set_int(s->thread_mac_rx, (int32_t)data->mac.rx_total);
+    lv_subject_set_int(s->thread_mac_fcs, (int32_t)data->mac.rx_err_fcs);
+
+    lv_subject_set_int(s->thread_ip_tx_ok, (int32_t)data->ip.tx_ok);
+    lv_subject_set_int(s->thread_ip_tx_fail, (int32_t)data->ip.tx_fail);
+    lv_subject_set_int(s->thread_ip_rx_ok, (int32_t)data->ip.rx_ok);
+    lv_subject_set_int(s->thread_ip_rx_fail, (int32_t)data->ip.rx_fail);
+
+    lv_subject_set_int(s->thread_mle_detached, data->mle.detached);
+    lv_subject_set_int(s->thread_mle_partitions, data->mle.partition_changes);
+    lv_subject_set_int(s->thread_mle_parent_changes, data->mle.parent_changes);
+    lv_subject_set_int(s->thread_mle_router, data->mle.router);
+    lv_subject_set_int(s->thread_mle_leader, data->mle.leader);
+
+    uint16_t total = data->buffers.total;
+    lv_subject_set_int(s->thread_buffers_free, data->buffers.free);
+    lv_subject_set_int(s->thread_buffers_peak, data->buffers.max_used);
+    lv_subject_set_int(s->thread_buffers_used_pct,
+                       total ? (total - data->buffers.free) * 100 / total : 0);
+    lv_subject_set_int(s->thread_buffers_peak_pct,
+                       total ? data->buffers.max_used * 100 / total : 0);
+
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    static const char *const routing[] = {"off", "off", "stopped", "running"};
+    char buf[48];
+    lv_subject_set_int(s->thread_routing, data->br.state == 3);
+    lvgl_adapter_set_string(s->thread_routing_text,
+                            data->br.state < 4 ? routing[data->br.state] : "");
+    lv_subject_set_int(s->thread_srp, data->br.srp == 1);
+    if (data->br.srp == 1) {
+        snprintf(buf, sizeof(buf), "%u %s", data->devices_num,
+                 data->devices_num == 1 ? "host" : "hosts");
+    } else {
+        snprintf(buf, sizeof(buf), "%s", data->br.srp == 2 ? "standby" : "off");
+    }
+    lvgl_adapter_set_string(s->thread_srp_text, buf);
+
+    lvgl_adapter_bytes_text(buf, sizeof(buf), data->br.in_bytes);
+    lvgl_adapter_set_string(s->thread_in_bytes, buf);
+    lvgl_adapter_bytes_text(buf, sizeof(buf), data->br.out_bytes);
+    lvgl_adapter_set_string(s->thread_out_bytes, buf);
+    lv_subject_set_int(s->thread_in_pkts, (int32_t)data->br.in_pkts);
+    lv_subject_set_int(s->thread_out_pkts, (int32_t)data->br.out_pkts);
+    lv_subject_set_int(s->thread_ra_rx, (int32_t)data->br.ra_rx);
+    lv_subject_set_int(s->thread_ra_tx, (int32_t)data->br.ra_tx);
+    lv_subject_set_int(s->thread_ra_fail, (int32_t)data->br.ra_tx_fail);
+    lv_subject_set_int(s->thread_rs_rx, (int32_t)data->br.rs_rx);
+    lv_subject_set_int(s->thread_rs_tx, (int32_t)data->br.rs_tx);
+    lv_subject_set_int(s->thread_rs_fail, (int32_t)data->br.rs_tx_fail);
+    lv_subject_set_int(s->thread_lan_routers, data->br.routers);
+#endif
+}
+#endif
+
+// The Thread page: the network state as it is now. Every second until the first state, then every
+// 10 seconds
+static void lvgl_adapter_show_thread(void) {
+    static const char *const roles[] = {"Disabled", "Detached", "Child", "Router", "Leader"};
+    static uint8_t lvgl_adapter_thread_wait = 0;
+    if (lvgl_adapter_thread_wait > 0) {
+        lvgl_adapter_thread_wait--;
+        return;
+    }
+
+    const thread_data_t *data = thread_data_lock();
+    if (data == NULL) {
+        return;
+    }
+    lvgl_adapter_thread_wait = 9;
+
+    const ui_subjects_t *s = lvgl_adapter_subjects;
+    char buf[48];
+    bool joined = data->has_dataset;
+    bool attached = joined && data->role >= 2;
+
+    lvgl_adapter_set_string(s->thread_role, data->role < 5 ? roles[data->role] : "");
+    lvgl_adapter_set_string(s->thread_network, data->network);
+    lv_subject_set_int(s->thread_channel, data->channel);
+    lv_subject_set_int(s->thread_panid, data->panid);
+    lvgl_adapter_hex(buf, data->ext_panid, sizeof(data->ext_panid));
+    lvgl_adapter_set_string(s->thread_xpan, buf);
+    lv_subject_set_int(s->thread_partition, (int32_t)data->partition_id);
+    lvgl_adapter_hex(buf, data->eui64, sizeof(data->eui64));
+    lvgl_adapter_set_string(s->thread_eui64, buf);
+    buf[0] = '\0';
+    if (data->tx_power != THREAD_DATA_DBM_INVALID) {
+        snprintf(buf, sizeof(buf), "%+d dBm", data->tx_power);
+    }
+    lvgl_adapter_set_string(s->thread_tx_power, buf);
+    buf[0] = '\0';
+    if (data->omr_length != 0) {
+        ipv6_address_text(buf, sizeof(buf), &data->omr);
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+        if (!data->omr_own) {
+            strlcat(buf, " (other)", sizeof(buf));
+        }
+#endif
+    }
+    lvgl_adapter_set_string(s->thread_omr, buf);
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    lv_subject_set_int(s->thread_omr_own, data->omr_own);
+#endif
+
+#if CONFIG_THREAD_TELE_COUNTERS
+    lvgl_adapter_show_thread_counters(s, data);
+#endif
+
+#if CONFIG_OPENTHREAD_BORDER_ROUTER
+    buf[0] = '\0';
+#if CONFIG_THREAD_TELE_COUNTERS
+    lvgl_adapter_rate_text(buf, sizeof(buf), data->br.out_bytes, data->br.in_bytes);
+#endif
+    lvgl_adapter_set_string(s->thread_traffic, buf);
+#else
+    // A child of the border router itself shows no parent and no way over the mesh; a router has
+    // no radio link to a parent. Out of the network all of them show, searching
+    bool child = attached && data->role == 2;
+    int32_t parent_rloc16 = child ? lvgl_adapter_parent_rloc16(data) : -1;
+    bool separate = child && parent_rloc16 != data->br_rloc16;
+    lv_subject_set_int(s->thread_radio, !attached || child);
+    lv_subject_set_int(s->thread_parent, !attached || separate);
+    lv_subject_set_int(s->thread_mesh, !child || separate);
+    // A border router publishes the OMR prefix: without one the network has none
+    bool br = attached && data->omr_length != 0;
+    lv_subject_set_int(s->thread_br, br);
+    lv_subject_set_int(s->thread_no_br, attached && !br);
+
+    buf[0] = '\0';
+#if CONFIG_THREAD_TELE_COUNTERS
+    if (child && data->parent_rssi != THREAD_DATA_DBM_INVALID) {
+        snprintf(buf, sizeof(buf), "%d dBm", data->parent_rssi);
+    }
+#endif
+    lvgl_adapter_set_string(s->thread_parent_rssi, buf);
+    buf[0] = '\0';
+    if (separate && parent_rloc16 >= 0) {
+        snprintf(buf, sizeof(buf), "0x%04x", (unsigned)parent_rloc16);
+    }
+    lvgl_adapter_set_string(s->thread_parent_rloc16, buf);
+
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+    lv_subject_set_int(s->thread_srp_client, data->srp.running && data->srp.state == 6);
+    lvgl_adapter_set_string(s->thread_srp_client_text, thread_data_srp_state_text(data));
+    buf[0] = '\0';
+    if (data->srp.service) {
+        snprintf(buf, sizeof(buf), "%s \xC2\xB7 port %u", data->srp.service,
+                 data->srp.service_port);
+    }
+    lvgl_adapter_set_string(s->thread_srp_service, buf);
+    ipv6_address_text(buf, sizeof(buf), &data->srp.server);
+    lvgl_adapter_set_string(s->thread_srp_server, buf);
+#endif
+
+    bool nat64 = data->nat64_length > 0;
+    lv_subject_set_int(s->thread_nat64, nat64);
+    lvgl_adapter_set_string(s->thread_nat64_text, nat64 ? "available" : "none");
+    ipv6_prefix_text(buf, sizeof(buf), &data->nat64, data->nat64_length);
+    lvgl_adapter_set_string(s->thread_nat64_prefix, buf);
+#endif
+
+    lv_subject_set_int(s->thread_joined, joined);
+    lv_subject_set_int(s->thread_attached, attached);
+    lv_subject_set_int(s->thread_known, 1);
+    thread_data_unlock();
+}
+#endif
+
 // The page asks for it, the supervisor's command does it, as from the web page
 static void lvgl_adapter_restart_cb(lv_observer_t *observer, lv_subject_t *subject) {
     (void)observer;
@@ -237,6 +503,16 @@ static void lvgl_adapter_restart_cb(lv_observer_t *observer, lv_subject_t *subje
         cmnd_submit("restart", "{}");
     }
 }
+
+#if CONFIG_OPENTHREAD_ENABLED
+// The page asks for it, the command of cikon_thread does it, as from the web page
+static void lvgl_adapter_thread_leave_cb(lv_observer_t *observer, lv_subject_t *subject) {
+    (void)observer;
+    if (lv_subject_get_int(subject) == 1) {
+        cmnd_submit("thread_forget", "{}");
+    }
+}
+#endif
 
 // The screen pulls what it shows, in the LVGL task
 static void lvgl_adapter_tick(lv_timer_t *timer) {
@@ -252,6 +528,9 @@ static void lvgl_adapter_tick(lv_timer_t *timer) {
     lvgl_adapter_show_networks();
 #endif
     lvgl_adapter_show_device();
+#if CONFIG_OPENTHREAD_ENABLED
+    lvgl_adapter_show_thread();
+#endif
 }
 
 // Runs in the LVGL task
@@ -268,6 +547,10 @@ static void lvgl_adapter_start_screen(void *arg) {
 #else
     lvgl_adapter_subjects = ui_create();
     lv_subject_add_observer(lvgl_adapter_subjects->restart, lvgl_adapter_restart_cb, NULL);
+#if CONFIG_OPENTHREAD_ENABLED
+    lv_subject_add_observer(lvgl_adapter_subjects->thread_leave, lvgl_adapter_thread_leave_cb,
+                            NULL);
+#endif
     lvgl_adapter_show_device_info();
 #endif
     lvgl_adapter_tick(lv_timer_create(lvgl_adapter_tick, 1000, NULL));
