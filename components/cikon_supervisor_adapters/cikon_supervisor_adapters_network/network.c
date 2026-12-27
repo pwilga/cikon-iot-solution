@@ -174,6 +174,7 @@ static void network_adapter_track_links(EventBits_t bits) {
 
 void network_adapter_get_links(network_adapter_links_t *out) {
     out->active_links = network_active_links;
+    out->uplink = uplink != NULL ? network_uplink_active_link() : 0;
     out->wifi_rssi = 0;
     out->wifi_ssid[0] = '\0';
     out->ip[0] = '\0';
