@@ -34,7 +34,7 @@ typedef struct {
     uint8_t ba_id[16];
     bool has_ba_id;
 #endif
-    // The OMR prefix the network uses: a border router's favored one; a device's is the one of its
+    // The OMR prefix the network uses: a border router's favored one, otherwise the one of the
     // first OMR address in the network data
     ipv6_address_t omr;
     uint8_t omr_length; // 0 when there is none

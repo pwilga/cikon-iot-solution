@@ -143,11 +143,13 @@ void thread_data_update(void) {
             otBorderRouterConfig config;
             if (thread_data_on_mesh_prefix(instance, &addr->mAddress, &config)) {
                 s_data.br_rloc16 = config.mRloc16;
-#if !CONFIG_OPENTHREAD_BORDER_ROUTER
-                memcpy(s_data.omr.bytes, config.mPrefix.mPrefix.mFields.m8,
-                       sizeof(s_data.omr.bytes));
-                s_data.omr_length = config.mPrefix.mLength;
-#endif
+                // A border router's routing stops when its uplink goes down and then gives no
+                // favored prefix, while the network still uses another border router's
+                if (s_data.omr_length == 0) {
+                    memcpy(s_data.omr.bytes, config.mPrefix.mPrefix.mFields.m8,
+                           sizeof(s_data.omr.bytes));
+                    s_data.omr_length = config.mPrefix.mLength;
+                }
             }
         }
     }
