@@ -32,10 +32,10 @@ def crop(doc, size, shift_x, shift_y):
 
 
 # The symbol, the Meteocons file (fill style) and its crop. The clouds fill 96 of the 128 units.
-# The sun with its rays, the moon and the falling rain and snow keep the whole canvas, so the drops
-# end above the forecast.
+# The moon and the falling rain and snow keep the whole canvas, so the drops end above the forecast.
+# The turning rays of the sun reach the top edge, which the card hides: it gets a margin of 4 units.
 ANIMATIONS = [
-    ("ui_lottie_clear_day", "clear-day", 128, 0, 0),
+    ("ui_lottie_clear_day", "clear-day", 136, -4, -4),
     ("ui_lottie_clear_night", "clear-night", 128, 0, 0),
     ("ui_lottie_partly_cloudy_day", "partly-cloudy-day", 96, 17, 9),
     ("ui_lottie_partly_cloudy_night", "partly-cloudy-night", 96, 17, 9),
