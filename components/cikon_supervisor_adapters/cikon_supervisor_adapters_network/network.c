@@ -20,6 +20,10 @@
 #if CONFIG_NETWORK_UPLINK_WIFI
 #include "wifi.h"
 #endif
+#if CONFIG_NETWORK_UPLINK_THREAD
+#include "ipv6_helpers.h"
+#include "thread_data.h"
+#endif
 
 #define TAG "cikon:adapter:network"
 
@@ -188,6 +192,12 @@ void network_adapter_get_links(network_adapter_links_t *out) {
 #if CONFIG_NETWORK_UPLINK_ETHERNET
     if (out->active_links & ACTIVE_LINK_ETHERNET) {
         network_services_get_netif_ip("ETH_DEF", out->ip, sizeof(out->ip));
+    }
+#endif
+#if CONFIG_NETWORK_UPLINK_THREAD
+    ipv6_address_t thread_ip;
+    if ((out->active_links & ACTIVE_LINK_THREAD) && thread_data_get_ip(&thread_ip)) {
+        ipv6_address_text(out->ip, sizeof(out->ip), &thread_ip);
     }
 #endif
     if (strcmp(out->ip, "0.0.0.0") == 0) { // what wifi_get_interface_ip writes without an address

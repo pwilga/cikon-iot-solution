@@ -10,8 +10,6 @@
 #define UI_PAGE_DEVICE_SIDE_W 420
 #define UI_PAGE_DEVICE_SEGMENTS 31
 #define UI_PAGE_DEVICE_SEGMENT_GAP 5
-// Longer addresses get the shorter key, so the longest IPv6 still fits the line
-#define UI_PAGE_DEVICE_IP_LONG 36
 
 // A bar of small segments: what is used, what was used at the worst moment, the rest is free
 typedef struct {
@@ -39,7 +37,7 @@ static ui_page_device_bar_t ui_page_device_psram, ui_page_device_fs;
 static lv_obj_t *ui_page_device_storage;
 
 static lv_obj_t *ui_page_device_link_icon, *ui_page_device_link_name, *ui_page_device_link_detail,
-    *ui_page_device_ip_row, *ui_page_device_ip_key, *ui_page_device_ip;
+    *ui_page_device_ip_row, *ui_page_device_ip;
 
 // ---- building blocks ----
 
@@ -631,8 +629,6 @@ static void ui_page_device_link_update_cb(lv_observer_t *observer, lv_subject_t 
     }
     lv_obj_set_hidden(ui_page_device_link_detail, !detail);
     lv_obj_set_hidden(ui_page_device_ip_row, net == 0 || ip[0] == '\0');
-    lv_label_set_text(ui_page_device_ip_key,
-                      strlen(ip) > UI_PAGE_DEVICE_IP_LONG ? "ADRES" : "ADRES IP");
     lv_label_set_text(ui_page_device_ip, ip);
 }
 
@@ -653,8 +649,7 @@ static void ui_page_device_network_card_create(lv_obj_t *parent) {
     lv_obj_set_style_pad_bottom(ui_page_device_link_detail, 2, 0);
 
     lv_obj_t *right;
-    ui_page_device_ip_row = ui_page_device_spec_row_create(card, "ADRES IP", &right);
-    ui_page_device_ip_key = lv_obj_get_child(ui_page_device_ip_row, 0);
+    ui_page_device_ip_row = ui_page_device_spec_row_create(card, "IP", &right);
     ui_page_device_ip = ui_page_device_note(right, "");
     lv_obj_set_style_text_color(ui_page_device_ip, lv_color_hex(ui_skin->text), 0);
 

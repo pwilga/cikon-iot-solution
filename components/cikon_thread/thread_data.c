@@ -292,6 +292,33 @@ const thread_data_t *thread_data_lock(void) {
 
 void thread_data_unlock(void) { xSemaphoreGive(s_data_mutex); }
 
+bool thread_data_get_ip(ipv6_address_t *out) {
+    const thread_data_t *data = thread_data_lock();
+    if (data == NULL) {
+        return false;
+    }
+
+    // OMR is the address routed onto the LAN, the mesh-local EID is the fallback
+    const ipv6_address_t *ip = NULL;
+    for (uint8_t i = 0; i < data->addresses_num; i++) {
+        const char *type = data->address_types[i];
+        if (type && strcmp(type, "omr") == 0) {
+            ip = &data->addresses[i];
+            break;
+        }
+        if (type && strcmp(type, "ml-eid") == 0 && !ip) {
+            ip = &data->addresses[i];
+        }
+    }
+
+    if (ip) {
+        *out = *ip;
+    }
+
+    thread_data_unlock();
+    return ip != NULL;
+}
+
 #if !CONFIG_OPENTHREAD_BORDER_ROUTER && CONFIG_OPENTHREAD_SRP_CLIENT
 const char *thread_data_srp_state_text(const thread_data_t *data) {
     static const char *const states[] = {"registering", "registering", "refreshing", "refreshing",

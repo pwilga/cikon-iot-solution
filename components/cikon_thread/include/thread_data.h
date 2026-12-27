@@ -143,6 +143,17 @@ const thread_data_t *thread_data_lock(void);
 /** @brief Give back the state taken with thread_data_lock(). */
 void thread_data_unlock(void);
 
+/**
+ * @brief The address of this device: its OMR address, the one routed onto the LAN, else its
+ * mesh-local EID.
+ *
+ * Takes the state itself, so it is not called while the state is taken.
+ *
+ * @param[out] out The address, left as it was when there is none
+ * @return true when an address was found
+ */
+bool thread_data_get_ip(ipv6_address_t *out);
+
 #if !CONFIG_OPENTHREAD_BORDER_ROUTER && CONFIG_OPENTHREAD_SRP_CLIENT
 /**
  * @brief The state of the SRP client of a taken state as a word.

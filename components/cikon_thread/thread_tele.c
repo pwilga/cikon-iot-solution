@@ -209,31 +209,12 @@ void thread_tele_appender(const char *tele_id, cJSON *json_root) {
 }
 
 void thread_tele_ip_appender(const char *tele_id, cJSON *json_root) {
-    const thread_data_t *data = thread_data_lock();
-    if (data == NULL) {
-        return;
-    }
-
-    // OMR is the address routed onto the LAN, the mesh-local EID is the fallback
-    const ipv6_address_t *ip = NULL;
-    for (uint8_t i = 0; i < data->addresses_num; i++) {
-        const char *type = data->address_types[i];
-        if (type && strcmp(type, "omr") == 0) {
-            ip = &data->addresses[i];
-            break;
-        }
-        if (type && strcmp(type, "ml-eid") == 0 && !ip) {
-            ip = &data->addresses[i];
-        }
-    }
-
-    if (ip) {
+    ipv6_address_t ip;
+    if (thread_data_get_ip(&ip)) {
         char buf[IPV6_ADDRESS_TEXT_SIZE];
-        ipv6_address_text(buf, sizeof(buf), ip);
+        ipv6_address_text(buf, sizeof(buf), &ip);
         cJSON_AddStringToObject(json_root, tele_id, buf);
     }
-
-    thread_data_unlock();
 }
 
 void thread_tele_log_network(void) {
