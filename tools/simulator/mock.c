@@ -116,11 +116,13 @@ static void simulator_mock_clock_cb(lv_timer_t *timer) {
     time_t now = time(NULL);
     struct tm local;
     localtime_r(&now, &local);
-    lv_subject_set_int(subjects->hour, local.tm_hour);
-    lv_subject_set_int(subjects->minute, local.tm_min);
+    char clock[UI_PAGE_HOME_CLOCK_TEXT_SIZE];
+    char date[UI_PAGE_HOME_DATE_TEXT_SIZE];
+    ui_page_home_clock_text(clock, sizeof(clock), &local);
+    ui_page_home_date_text(date, sizeof(date), &local);
+    lv_subject_set_string(subjects->clock, clock);
+    lv_subject_set_string(subjects->date, date);
     lv_subject_set_int(subjects->weekday, local.tm_wday);
-    lv_subject_set_int(subjects->day, local.tm_mday);
-    lv_subject_set_int(subjects->month, local.tm_mon + 1);
 }
 
 // Sample weather, networks and buttons, the screen starts empty
@@ -133,6 +135,9 @@ static void simulator_mock_samples(const ui_subjects_t *subjects) {
     lv_subject_set_int(subjects->uplink, UI_NET_WIFI);
     lv_subject_set_int(subjects->uplink_up, 1);
     lv_subject_set_int(subjects->wifi_rssi, -58);
+    lv_subject_set_int(subjects->net_none, 0);
+    lv_subject_set_int(subjects->net_wifi, 1);
+    lv_subject_set_int(subjects->net_thread, 1);
     lv_subject_set_string(subjects->weather_text, "Częściowo pochmurno");
     lv_subject_set_int(subjects->weather_kind, UI_WEATHER_PARTLY);
     lv_subject_set_int(subjects->temp, 3);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <time.h>
+
 #include "lvgl.h"
 #include "sdkconfig.h" // the Thread subjects come with Thread
 
@@ -35,15 +37,20 @@ typedef enum {
 // What the screen shows. The caller sets the values, the screen follows. Until weather_ready is set
 // the weather shows only grey icons and units.
 typedef struct {
-    lv_subject_t *hour;          // int, 0-23
-    lv_subject_t *minute;        // int, 0-59
-    lv_subject_t *weekday;       // int, 0 is Sunday like tm_wday
-    lv_subject_t *day;           // int, 1-31
-    lv_subject_t *month;         // int, 1-12
-    lv_subject_t *net;           // int, UI_NET_* bits
-    lv_subject_t *uplink;        // int, the UI_NET_* the device is set up to use, 0 without one
-    lv_subject_t *uplink_up;     // int, 1 while that uplink is up
-    lv_subject_t *wifi_rssi;     // int, dBm
+    lv_subject_t *clock;     // string, from ui_page_home_clock_text(), empty until the time
+    lv_subject_t *date;      // string, from ui_page_home_date_text()
+    lv_subject_t *weekday;   // int, 0 is Sunday like tm_wday, the forecast names its days by it
+    lv_subject_t *net;       // int, UI_NET_* bits
+    lv_subject_t *uplink;    // int, the UI_NET_* the device is set up to use, 0 without one
+    lv_subject_t *uplink_up; // int, 1 while that uplink is up
+    lv_subject_t *wifi_rssi; // int, dBm
+    lv_subject_t *net_none;  // without a network and without an uplink down: "Brak sieci"
+    lv_subject_t *net_wifi;
+    lv_subject_t *net_wifi_down;
+    lv_subject_t *net_ethernet;
+    lv_subject_t *net_ethernet_down;
+    lv_subject_t *net_thread;
+    lv_subject_t *net_thread_down;
     lv_subject_t *weather_ready; // int, 0 until the first weather arrives
     lv_subject_t *weather_kind;  // int, ui_weather_kind_t of now
     lv_subject_t *night;         // int, 1 between sunset and sunrise
@@ -181,6 +188,12 @@ typedef struct {
 
 // Builds the pages on the active screen of the default display
 const ui_subjects_t *ui_create(void);
+
+// The texts of the clock and the date subjects, the sizes in bytes with the ending zero
+#define UI_PAGE_HOME_CLOCK_TEXT_SIZE 6 // "23:59"
+#define UI_PAGE_HOME_DATE_TEXT_SIZE 32 // "Poniedziałek, 30 października"
+void ui_page_home_clock_text(char *buf, size_t len, const struct tm *local);
+void ui_page_home_date_text(char *buf, size_t len, const struct tm *local);
 
 #ifdef __cplusplus
 }

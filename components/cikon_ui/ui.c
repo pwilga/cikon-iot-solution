@@ -236,15 +236,20 @@ static lv_subject_t *ui_string_subject(size_t size) {
 }
 
 static void ui_subjects_init(void) {
-    ui_subjects.hour = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.minute = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.clock = ui_string_subject(UI_PAGE_HOME_CLOCK_TEXT_SIZE);
+    ui_subjects.date = ui_string_subject(UI_PAGE_HOME_DATE_TEXT_SIZE);
     ui_subjects.weekday = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.day = lv_subject_create(LV_SUBJECT_TYPE_INT);
-    ui_subjects.month = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.net = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.uplink = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.uplink_up = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.wifi_rssi = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_none = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_wifi = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_wifi_down = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_ethernet = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_ethernet_down = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_thread = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    ui_subjects.net_thread_down = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_ready = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.weather_kind = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.night = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -369,9 +374,8 @@ static void ui_subjects_init(void) {
 #endif
 
     // Nothing is known until the adapters feed the screen
-    lv_subject_set_int(ui_subjects.hour, -1);
     lv_subject_set_int(ui_subjects.weekday, -1);
-    lv_subject_set_int(ui_subjects.month, 0);
+    lv_subject_set_int(ui_subjects.net_none, 1);
     for (int i = 0; i < UI_FORECAST_DAYS; i++) {
         lv_subject_set_int(ui_subjects.forecast_kind[i], UI_WEATHER_CLOUDY);
     }

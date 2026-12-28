@@ -1,136 +1,95 @@
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 #include "ui_internal.h"
 
 #define UI_HOME_TILE 120
 
-static lv_obj_t *ui_page_home_net_box;
+// The symbol of a button while its device is off
+static lv_style_t ui_page_home_style_off;
 
 // ---- the clock ----
 
-static void ui_page_home_clock_update_cb(lv_observer_t *observer, lv_subject_t *subject) {
-    (void)subject;
-    if (lv_subject_get_int(ui_subjects.hour) < 0) {
-        lv_label_set_text(lv_observer_get_target_obj(observer), "");
-        return;
-    }
-    lv_label_set_text_fmt(lv_observer_get_target_obj(observer), "%02d:%02d",
-                          (int)lv_subject_get_int(ui_subjects.hour),
-                          (int)lv_subject_get_int(ui_subjects.minute));
+void ui_page_home_clock_text(char *buf, size_t len, const struct tm *local) {
+    snprintf(buf, len, "%02d:%02d", local->tm_hour, local->tm_min);
 }
 
-static void ui_page_home_date_update_cb(lv_observer_t *observer, lv_subject_t *subject) {
+void ui_page_home_date_text(char *buf, size_t len, const struct tm *local) {
     static const char *const weekdays[] = {"Niedziela", "Poniedziałek", "Wtorek", "Środa",
                                            "Czwartek",  "Piątek",       "Sobota"};
     static const char *const months[] = {"stycznia", "lutego",       "marca",     "kwietnia",
                                          "maja",     "czerwca",      "lipca",     "sierpnia",
                                          "września", "października", "listopada", "grudnia"};
-    (void)subject;
-    int32_t weekday = lv_subject_get_int(ui_subjects.weekday);
-    int32_t month = lv_subject_get_int(ui_subjects.month);
-    if (weekday < 0 || weekday > 6 || month < 1 || month > 12) {
-        lv_label_set_text(lv_observer_get_target_obj(observer), "");
-        return;
-    }
-    lv_label_set_text_fmt(lv_observer_get_target_obj(observer), "%s, %d %s", weekdays[weekday],
-                          (int)lv_subject_get_int(ui_subjects.day), months[month - 1]);
+    snprintf(buf, len, "%s, %d %s", weekdays[local->tm_wday], local->tm_mday,
+             months[local->tm_mon]);
 }
 
 // ---- networks ----
 
-// The icon of a link in its color
-static lv_obj_t *ui_page_home_net_item(const lv_image_dsc_t *symbol, uint32_t color) {
-    lv_obj_t *image = lv_image_create(ui_page_home_net_box);
+// The icon of a link in its color, shown while its subject is 1
+static lv_obj_t *ui_page_home_net_item(lv_obj_t *box, const lv_image_dsc_t *symbol, uint32_t color,
+                                       lv_subject_t *shown) {
+    lv_obj_t *image = lv_image_create(box);
     lv_image_set_src(image, symbol);
     lv_obj_set_style_image_recolor(image, lv_color_hex(color), 0);
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+    lv_obj_bind_bool(image, shown, ui_obj_set_shown);
     return image;
 }
 
 // The crossed out icon of the uplink while it is down, dimmed
-static void ui_page_home_net_off(const lv_image_dsc_t *symbol) {
-    lv_obj_set_style_image_opa(ui_page_home_net_item(symbol, ui_skin->muted), 115, 0);
+static void ui_page_home_net_off(lv_obj_t *box, const lv_image_dsc_t *symbol, lv_subject_t *shown) {
+    lv_obj_set_style_image_opa(ui_page_home_net_item(box, symbol, ui_skin->muted, shown), 115, 0);
+}
+
+// The arcs the signal reaches. The signal moves by a dB or two all the time, the image is set
+// again only for a new level
+static void ui_page_home_wifi_level_set(lv_obj_t *image, int32_t rssi) {
+    static const lv_image_dsc_t *const levels[] = {&ui_icon_wifi_1, &ui_icon_wifi_2,
+                                                   &ui_icon_wifi_3, &ui_icon_wifi_4};
+    const lv_image_dsc_t *src = levels[ui_wifi_level(rssi) - 1];
+    if (lv_image_get_src(image) != src) {
+        lv_image_set_src(image, src);
+    }
 }
 
 // The whole icon dark, the arcs the signal reaches lit over it
-static void ui_page_home_net_wifi(int level) {
-    static const lv_image_dsc_t *const levels[] = {&ui_icon_wifi_1, &ui_icon_wifi_2,
-                                                   &ui_icon_wifi_3, &ui_icon_wifi_4};
-    lv_obj_t *icon = ui_box(ui_page_home_net_box);
+static void ui_page_home_net_wifi(lv_obj_t *box) {
+    lv_obj_t *icon = ui_box(box);
     lv_obj_set_size(icon, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    for (int lit = 0; lit < 2; lit++) {
-        lv_obj_t *image = lv_image_create(icon);
-        lv_image_set_src(image, lit ? levels[level - 1] : &ui_icon_wifi_4);
-        lv_obj_set_style_image_recolor(image,
-                                       lv_color_hex(lit ? ui_skin->link_wifi : ui_skin->track), 0);
-        lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
-        lv_obj_align(image, LV_ALIGN_CENTER, 0, 0);
-    }
+    lv_obj_bind_bool(icon, ui_subjects.net_wifi, ui_obj_set_shown);
+
+    lv_obj_t *dark = lv_image_create(icon);
+    lv_image_set_src(dark, &ui_icon_wifi_4);
+    lv_obj_set_style_image_recolor(dark, lv_color_hex(ui_skin->track), 0);
+    lv_obj_set_style_image_recolor_opa(dark, LV_OPA_COVER, 0);
+    lv_obj_align(dark, LV_ALIGN_CENTER, 0, 0);
+
+    lv_obj_t *lit = lv_image_create(icon);
+    lv_obj_set_style_image_recolor(lit, lv_color_hex(ui_skin->link_wifi), 0);
+    lv_obj_set_style_image_recolor_opa(lit, LV_OPA_COVER, 0);
+    lv_obj_align(lit, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_bind_int(lit, ui_subjects.wifi_rssi, ui_page_home_wifi_level_set);
 }
 
-static void ui_page_home_net_update_cb(lv_observer_t *observer, lv_subject_t *subject) {
-    (void)observer;
-    (void)subject;
-    // The signal moves by a dB or two all the time, the bar is drawn again only for a new level
-    static int32_t shown_net = -1;
-    static int32_t shown_uplink = -1;
-    static int shown_level = -1;
-    int32_t net = lv_subject_get_int(ui_subjects.net);
-    int32_t uplink = lv_subject_get_int(ui_subjects.uplink);
-    int32_t rssi = lv_subject_get_int(ui_subjects.wifi_rssi);
-    int level = ui_wifi_level(rssi);
-    if (net == shown_net && uplink == shown_uplink &&
-        (!(net & UI_NET_WIFI) || level == shown_level)) {
-        return;
-    }
-    shown_net = net;
-    shown_uplink = uplink;
-    shown_level = level;
-
-    // The uplink stays while it is down, crossed out, so the Thread network of a border router
-    // is not taken for it
-    int32_t down = uplink & ~net;
-    lv_obj_clean(ui_page_home_net_box);
-    if (net == 0 && down == 0) {
-        ui_label_text(ui_page_home_net_box, &ui_style_muted, "Brak sieci");
-    }
-    if (net & UI_NET_WIFI) {
-        ui_page_home_net_wifi(level);
-    } else if (down & UI_NET_WIFI) {
-        ui_page_home_net_off(&ui_icon_wifi_off);
-    }
-    if (net & UI_NET_ETHERNET) {
-        ui_page_home_net_item(&ui_icon_ethernet, ui_skin->link_ethernet);
-    } else if (down & UI_NET_ETHERNET) {
-        ui_page_home_net_off(&ui_icon_ethernet_off);
-    }
-    if (net & UI_NET_THREAD) {
-        ui_page_home_net_item(&ui_icon_thread, ui_skin->link_thread);
-    } else if (down & UI_NET_THREAD) {
-        ui_page_home_net_off(&ui_icon_thread_off);
-    }
+// In their order on the bar, each shown by its subject. A round icon flush with the rounded corner
+// of the card below looks past it, the last one stands a little in
+static void ui_page_home_net_create(lv_obj_t *box) {
+    lv_obj_set_style_pad_right(box, 4, 0);
+    lv_obj_t *none = ui_label_text(box, &ui_style_muted, "Brak sieci");
+    lv_obj_bind_bool(none, ui_subjects.net_none, ui_obj_set_shown);
+    ui_page_home_net_wifi(box);
+    ui_page_home_net_off(box, &ui_icon_wifi_off, ui_subjects.net_wifi_down);
+    ui_page_home_net_item(box, &ui_icon_ethernet, ui_skin->link_ethernet, ui_subjects.net_ethernet);
+    ui_page_home_net_off(box, &ui_icon_ethernet_off, ui_subjects.net_ethernet_down);
+    ui_page_home_net_item(box, &ui_icon_thread, ui_skin->link_thread, ui_subjects.net_thread);
+    ui_page_home_net_off(box, &ui_icon_thread_off, ui_subjects.net_thread_down);
 }
 
 // ---- buttons ----
 
 // The button follows its subject, its pastel symbol is dimmed while the device is off
-static void ui_page_home_tile_sync_cb(lv_observer_t *observer, lv_subject_t *subject) {
-    lv_obj_t *tile = lv_observer_get_target_obj(observer);
-    bool on = lv_subject_get_int(subject) != 0;
-    if (on) {
-        lv_obj_add_state(tile, LV_STATE_CHECKED);
-    } else {
-        lv_obj_remove_state(tile, LV_STATE_CHECKED);
-    }
-    lv_obj_set_style_image_opa(lv_obj_get_child(tile, 0), on ? LV_OPA_COVER : LV_OPA_80, 0);
-}
-
-static void ui_page_home_tile_toggled_cb(lv_event_t *event) {
-    lv_subject_set_int(lv_event_get_user_data(event),
-                       lv_obj_has_state(lv_event_get_target_obj(event), LV_STATE_CHECKED));
-}
-
 static lv_obj_t *ui_page_home_tile_create(lv_obj_t *parent, const lv_image_dsc_t *symbol,
                                           lv_subject_t *subject, uint32_t pastel) {
     lv_obj_t *tile = ui_box(parent);
@@ -147,21 +106,23 @@ static lv_obj_t *ui_page_home_tile_create(lv_obj_t *parent, const lv_image_dsc_t
     lv_obj_set_style_image_recolor(image, lv_color_hex(pastel), 0);
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
 
-    lv_subject_add_observer_obj(subject, ui_page_home_tile_sync_cb, tile, NULL);
+    lv_obj_bind_checked(tile, subject);
+    lv_obj_bind_style(image, &ui_page_home_style_off, 0, subject, 0);
     return tile;
 }
 
-// A lamp switches on a click
+// A lamp switches on a click, the click sets its subject
 static void ui_page_home_tile_switch_create(lv_obj_t *parent, const lv_image_dsc_t *symbol,
                                             lv_subject_t *subject, uint32_t pastel) {
-    lv_obj_t *tile = ui_page_home_tile_create(parent, symbol, subject, pastel);
-    lv_obj_set_checkable(tile, true);
-    lv_obj_add_event_cb(tile, ui_page_home_tile_toggled_cb, LV_EVENT_VALUE_CHANGED, subject);
+    lv_obj_set_checkable(ui_page_home_tile_create(parent, symbol, subject, pastel), true);
 }
 
 // ---- the screen ----
 
 void ui_page_home_create(lv_obj_t *page) {
+    lv_style_init(&ui_page_home_style_off);
+    lv_style_set_image_opa(&ui_page_home_style_off, LV_OPA_80);
+
     lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(page, UI_PAD, 0);
     lv_obj_set_style_pad_row(page, UI_GAP, 0);
@@ -174,22 +135,11 @@ void ui_page_home_create(lv_obj_t *page) {
                           LV_FLEX_ALIGN_CENTER);
 
     lv_obj_t *when = ui_flex(bar, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 0);
-    lv_obj_t *clock = ui_label(when, &ui_style_clock);
-    lv_subject_add_observer_obj(ui_subjects.hour, ui_page_home_clock_update_cb, clock, NULL);
-    lv_subject_add_observer_obj(ui_subjects.minute, ui_page_home_clock_update_cb, clock, NULL);
-    lv_obj_t *date = ui_label(when, &ui_style_muted);
-    lv_subject_add_observer_obj(ui_subjects.weekday, ui_page_home_date_update_cb, date, NULL);
-    lv_subject_add_observer_obj(ui_subjects.day, ui_page_home_date_update_cb, date, NULL);
-    lv_subject_add_observer_obj(ui_subjects.month, ui_page_home_date_update_cb, date, NULL);
+    lv_label_bind_text(ui_label(when, &ui_style_clock), ui_subjects.clock, NULL);
+    lv_label_bind_text(ui_label(when, &ui_style_muted), ui_subjects.date, NULL);
 
-    ui_page_home_net_box =
-        ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28);
-    lv_subject_add_observer_obj(ui_subjects.net, ui_page_home_net_update_cb, ui_page_home_net_box,
-                                NULL);
-    lv_subject_add_observer_obj(ui_subjects.uplink, ui_page_home_net_update_cb,
-                                ui_page_home_net_box, NULL);
-    lv_subject_add_observer_obj(ui_subjects.wifi_rssi, ui_page_home_net_update_cb,
-                                ui_page_home_net_box, NULL);
+    ui_page_home_net_create(
+        ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28));
 
     // The weather takes what the buttons leave
     lv_obj_t *weather = ui_box(page);

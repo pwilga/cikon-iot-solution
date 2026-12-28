@@ -100,11 +100,13 @@ static void lvgl_adapter_show_time(void) {
     gmtime_r(&now, &local);
 
     const ui_subjects_t *s = lvgl_adapter_subjects;
-    lv_subject_set_int(s->hour, local.tm_hour);
-    lv_subject_set_int(s->minute, local.tm_min);
+    char clock[UI_PAGE_HOME_CLOCK_TEXT_SIZE];
+    char date[UI_PAGE_HOME_DATE_TEXT_SIZE];
+    ui_page_home_clock_text(clock, sizeof(clock), &local);
+    ui_page_home_date_text(date, sizeof(date), &local);
+    lvgl_adapter_set_string(s->clock, clock);
+    lvgl_adapter_set_string(s->date, date);
     lv_subject_set_int(s->weekday, local.tm_wday);
-    lv_subject_set_int(s->day, local.tm_mday);
-    lv_subject_set_int(s->month, local.tm_mon + 1);
 }
 
 #if CONFIG_ENABLE_SUPERVISOR_NETWORK
@@ -120,6 +122,20 @@ static void lvgl_adapter_show_networks(void) {
     lv_subject_set_int(lvgl_adapter_subjects->net, links.active_links);
     lv_subject_set_int(lvgl_adapter_subjects->uplink, links.uplink);
     lv_subject_set_int(lvgl_adapter_subjects->uplink_up, (links.active_links & links.uplink) != 0);
+
+    // The uplink stays while it is down, crossed out, so the Thread network of a border router is
+    // not taken for it
+    int32_t net = links.active_links;
+    int32_t down = links.uplink & ~net;
+    const ui_subjects_t *s = lvgl_adapter_subjects;
+    lv_subject_set_int(s->net_none, net == 0 && down == 0);
+    lv_subject_set_int(s->net_wifi, (net & UI_NET_WIFI) != 0);
+    lv_subject_set_int(s->net_wifi_down, (down & UI_NET_WIFI) != 0);
+    lv_subject_set_int(s->net_ethernet, (net & UI_NET_ETHERNET) != 0);
+    lv_subject_set_int(s->net_ethernet_down, (down & UI_NET_ETHERNET) != 0);
+    lv_subject_set_int(s->net_thread, (net & UI_NET_THREAD) != 0);
+    lv_subject_set_int(s->net_thread_down, (down & UI_NET_THREAD) != 0);
+
     lvgl_adapter_set_string(lvgl_adapter_subjects->ssid, links.wifi_ssid);
     lvgl_adapter_set_string(lvgl_adapter_subjects->ip, links.ip);
 #if CONFIG_OPENTHREAD_BORDER_ROUTER
