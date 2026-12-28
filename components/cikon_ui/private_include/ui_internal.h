@@ -66,21 +66,33 @@ lv_obj_t *ui_flex(lv_obj_t *parent, lv_flex_flow_t flow, lv_flex_align_t main_pl
 void ui_obj_set_shown(lv_obj_t *obj, bool shown);
 // How many arcs of the Wi-Fi icon the signal lights, 1 to 4
 int ui_wifi_level(int32_t rssi);
+// A string subject for texts up to `size` bytes with the ending zero, empty at first
+lv_subject_t *ui_string_subject(size_t size);
+// A string subject notifies on every set, so it is set only when the text changes
+void ui_string_subject_set(lv_subject_t *subject, const char *text);
 
 // ---- screens and their parts ----
 
 // ui_page_home.c: the clock, the networks, the weather and the buttons
 void ui_page_home_create(lv_obj_t *page);
+void ui_page_home_time_set(const struct tm *local);
+// The date in words, "Poniedziałek, 30 października" is the longest, the size with the ending zero
+#define UI_PAGE_HOME_DATE_TEXT_SIZE 32
+void ui_page_home_date_text(char *buf, size_t len, const struct tm *local);
 // ui_page_device.c: the memory, the processor and the uplink
 void ui_page_device_create(lv_obj_t *page);
 // ui_page_thread.c: the Thread network
 void ui_page_thread_create(lv_obj_t *page);
 // ui_card_weather.c: the weather card and the details card, side by side in `parent`
 void ui_card_weather_create(lv_obj_t *parent);
+void ui_card_weather_time_set(const struct tm *local);
 // ui_sheet_strip.c: opens the sheet of the LED strip, the click of its button
 void ui_sheet_strip_open_cb(lv_event_t *event);
 // ui_dialog_thread.c: opens the question before leaving the Thread network, the click of its pill
 void ui_dialog_thread_open_cb(lv_event_t *event);
+// ui_screen_saver.c: the large clock over everything while the screen is not touched
+void ui_screen_saver_create(void);
+void ui_screen_saver_time_set(const struct tm *local);
 
 // ---- assets, generated, in assets/ ----
 

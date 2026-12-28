@@ -112,17 +112,11 @@ static void simulator_mock_thread(const ui_subjects_t *subjects) {
 #endif
 
 static void simulator_mock_clock_cb(lv_timer_t *timer) {
-    const ui_subjects_t *subjects = lv_timer_get_user_data(timer);
+    LV_UNUSED(timer);
     time_t now = time(NULL);
     struct tm local;
     localtime_r(&now, &local);
-    char clock[UI_PAGE_HOME_CLOCK_TEXT_SIZE];
-    char date[UI_PAGE_HOME_DATE_TEXT_SIZE];
-    ui_page_home_clock_text(clock, sizeof(clock), &local);
-    ui_page_home_date_text(date, sizeof(date), &local);
-    lv_subject_set_string(subjects->clock, clock);
-    lv_subject_set_string(subjects->date, date);
-    lv_subject_set_int(subjects->weekday, local.tm_wday);
+    ui_time_set(&local);
 }
 
 // Sample weather, networks and buttons, the screen starts empty
@@ -190,7 +184,7 @@ static void simulator_mock_samples(const ui_subjects_t *subjects) {
 
 void simulator_mock_start(const ui_subjects_t *subjects) {
     simulator_mock_samples(subjects);
-    lv_timer_t *timer = lv_timer_create(simulator_mock_clock_cb, 1000, (void *)subjects);
+    lv_timer_t *timer = lv_timer_create(simulator_mock_clock_cb, 1000, NULL);
     lv_timer_ready(timer);
 #if CONFIG_OPENTHREAD_ENABLED
     simulator_mock_thread(subjects);

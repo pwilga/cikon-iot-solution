@@ -98,15 +98,7 @@ static void lvgl_adapter_show_time(void) {
     now += lvgl_adapter_utc_offset;
     struct tm local;
     gmtime_r(&now, &local);
-
-    const ui_subjects_t *s = lvgl_adapter_subjects;
-    char clock[UI_PAGE_HOME_CLOCK_TEXT_SIZE];
-    char date[UI_PAGE_HOME_DATE_TEXT_SIZE];
-    ui_page_home_clock_text(clock, sizeof(clock), &local);
-    ui_page_home_date_text(date, sizeof(date), &local);
-    lvgl_adapter_set_string(s->clock, clock);
-    lvgl_adapter_set_string(s->date, date);
-    lv_subject_set_int(s->weekday, local.tm_wday);
+    ui_time_set(&local);
 }
 
 #if CONFIG_ENABLE_SUPERVISOR_NETWORK

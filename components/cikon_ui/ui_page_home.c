@@ -5,15 +5,15 @@
 #include "ui_internal.h"
 
 #define UI_HOME_TILE 120
+#define UI_PAGE_HOME_CLOCK_TEXT_SIZE 6 // "23:59" with the ending zero
 
 // The symbol of a button while its device is off
 static lv_style_t ui_page_home_style_off;
+// The clock and the date, empty until the time is known
+static lv_subject_t *ui_page_home_clock;
+static lv_subject_t *ui_page_home_date;
 
 // ---- the clock ----
-
-void ui_page_home_clock_text(char *buf, size_t len, const struct tm *local) {
-    snprintf(buf, len, "%02d:%02d", local->tm_hour, local->tm_min);
-}
 
 void ui_page_home_date_text(char *buf, size_t len, const struct tm *local) {
     static const char *const weekdays[] = {"Niedziela", "Poniedziałek", "Wtorek", "Środa",
@@ -23,6 +23,15 @@ void ui_page_home_date_text(char *buf, size_t len, const struct tm *local) {
                                          "września", "października", "listopada", "grudnia"};
     snprintf(buf, len, "%s, %d %s", weekdays[local->tm_wday], local->tm_mday,
              months[local->tm_mon]);
+}
+
+void ui_page_home_time_set(const struct tm *local) {
+    char clock[UI_PAGE_HOME_CLOCK_TEXT_SIZE];
+    char date[UI_PAGE_HOME_DATE_TEXT_SIZE];
+    snprintf(clock, sizeof(clock), "%02d:%02d", local->tm_hour, local->tm_min);
+    ui_page_home_date_text(date, sizeof(date), local);
+    ui_string_subject_set(ui_page_home_clock, clock);
+    ui_string_subject_set(ui_page_home_date, date);
 }
 
 // ---- networks ----
@@ -135,8 +144,10 @@ void ui_page_home_create(lv_obj_t *page) {
                           LV_FLEX_ALIGN_CENTER);
 
     lv_obj_t *when = ui_flex(bar, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 0);
-    lv_label_bind_text(ui_label(when, &ui_style_clock), ui_subjects.clock, NULL);
-    lv_label_bind_text(ui_label(when, &ui_style_muted), ui_subjects.date, NULL);
+    ui_page_home_clock = ui_string_subject(UI_PAGE_HOME_CLOCK_TEXT_SIZE);
+    ui_page_home_date = ui_string_subject(UI_PAGE_HOME_DATE_TEXT_SIZE);
+    lv_label_bind_text(ui_label(when, &ui_style_clock), ui_page_home_clock, NULL);
+    lv_label_bind_text(ui_label(when, &ui_style_muted), ui_page_home_date, NULL);
 
     ui_page_home_net_create(
         ui_flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 28));

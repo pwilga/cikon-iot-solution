@@ -264,6 +264,9 @@ static void ui_card_weather_forecast_icon_cb(lv_observer_t *observer, lv_subject
     ui_card_weather_forecast_layer(lv_obj_get_child(icon, 1), front, ui_skin->cloud);
 }
 
+// The weekday of today, 0 is Sunday like tm_wday, -1 until the time is known
+static lv_subject_t *ui_card_weather_weekday;
+
 // The tile of day number `user data` after today is named from the weekday of today
 static void ui_card_weather_forecast_day_cb(lv_observer_t *observer, lv_subject_t *subject) {
     static const char *const names[] = {"Nie", "Pon", "Wto", "Śro", "Czw", "Pią", "Sob"};
@@ -275,6 +278,9 @@ static void ui_card_weather_forecast_day_cb(lv_observer_t *observer, lv_subject_
 
 // One row of tiles: the day, the icon and the highest and the lowest temperature
 static void ui_card_weather_forecast_create(lv_obj_t *parent) {
+    ui_card_weather_weekday = lv_subject_create(LV_SUBJECT_TYPE_INT);
+    lv_subject_set_int(ui_card_weather_weekday, -1);
+
     lv_obj_t *row = ui_box(parent);
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
@@ -288,7 +294,7 @@ static void ui_card_weather_forecast_create(lv_obj_t *parent) {
         lv_obj_set_flex_grow(tile, 1);
 
         lv_obj_t *day = ui_label(tile, &ui_style_muted);
-        lv_subject_add_observer_obj(ui_subjects.weekday, ui_card_weather_forecast_day_cb, day,
+        lv_subject_add_observer_obj(ui_card_weather_weekday, ui_card_weather_forecast_day_cb, day,
                                     (void *)(intptr_t)i);
 
         lv_obj_t *icon = ui_box(tile);
@@ -310,6 +316,10 @@ static void ui_card_weather_forecast_create(lv_obj_t *parent) {
         lv_obj_set_style_text_color(min, lv_color_hex(ui_skin->day_min), 0);
         ui_card_weather_value(min, ui_subjects.forecast_min[i], "%d°");
     }
+}
+
+void ui_card_weather_time_set(const struct tm *local) {
+    lv_subject_set_int(ui_card_weather_weekday, local->tm_wday);
 }
 
 // ---- the cards ----

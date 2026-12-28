@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "sdkconfig.h"
 
@@ -227,7 +228,7 @@ static void ui_styles_init(void) {
 
 // A string subject keeps only a pointer, its text goes to a buffer from LVGL's allocator: PSRAM on
 // the device
-static lv_subject_t *ui_string_subject(size_t size) {
+lv_subject_t *ui_string_subject(size_t size) {
     lv_subject_t *subject = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     char *buf = lv_malloc_zeroed(size);
     LV_ASSERT_MALLOC(buf);
@@ -235,10 +236,13 @@ static lv_subject_t *ui_string_subject(size_t size) {
     return subject;
 }
 
+void ui_string_subject_set(lv_subject_t *subject, const char *text) {
+    if (strcmp(lv_subject_get_string(subject), text) != 0) {
+        lv_subject_set_string(subject, text);
+    }
+}
+
 static void ui_subjects_init(void) {
-    ui_subjects.clock = ui_string_subject(UI_PAGE_HOME_CLOCK_TEXT_SIZE);
-    ui_subjects.date = ui_string_subject(UI_PAGE_HOME_DATE_TEXT_SIZE);
-    ui_subjects.weekday = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.net = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.uplink = lv_subject_create(LV_SUBJECT_TYPE_INT);
     ui_subjects.uplink_up = lv_subject_create(LV_SUBJECT_TYPE_INT);
@@ -374,7 +378,6 @@ static void ui_subjects_init(void) {
 #endif
 
     // Nothing is known until the adapters feed the screen
-    lv_subject_set_int(ui_subjects.weekday, -1);
     lv_subject_set_int(ui_subjects.net_none, 1);
     for (int i = 0; i < UI_FORECAST_DAYS; i++) {
         lv_subject_set_int(ui_subjects.forecast_kind[i], UI_WEATHER_CLOUDY);
@@ -434,5 +437,12 @@ const ui_subjects_t *ui_create(void) {
     lv_obj_add_style(screen, &ui_style_screen, 0);
     lv_obj_set_scrollable(screen, false);
     ui_pages_create(screen);
+    ui_screen_saver_create();
     return &ui_subjects;
+}
+
+void ui_time_set(const struct tm *local) {
+    ui_page_home_time_set(local);
+    ui_card_weather_time_set(local);
+    ui_screen_saver_time_set(local);
 }
