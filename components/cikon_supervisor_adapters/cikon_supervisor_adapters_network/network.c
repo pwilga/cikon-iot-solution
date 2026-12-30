@@ -319,3 +319,5 @@ supervisor_platform_adapter_t network_adapter = {
     .metadata = &network_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(network_adapter)

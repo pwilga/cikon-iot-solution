@@ -355,3 +355,5 @@ supervisor_platform_adapter_t switch_adapter = {
     .metadata = &switch_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(switch_adapter)

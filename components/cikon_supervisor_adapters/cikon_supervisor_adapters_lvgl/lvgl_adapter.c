@@ -671,3 +671,5 @@ supervisor_platform_adapter_t lvgl_adapter = {
     .init = lvgl_adapter_init,
     .shutdown = lvgl_adapter_shutdown,
 };
+
+SUPERVISOR_ADAPTER_REGISTER(lvgl_adapter)

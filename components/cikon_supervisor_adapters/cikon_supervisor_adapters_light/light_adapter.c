@@ -341,3 +341,5 @@ supervisor_platform_adapter_t light_adapter = {
     .metadata = &light_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(light_adapter)

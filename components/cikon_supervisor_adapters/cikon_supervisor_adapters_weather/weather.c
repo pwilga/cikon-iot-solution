@@ -546,3 +546,5 @@ supervisor_platform_adapter_t weather_adapter = {
                                    weather_adapter_cmnd},
                                   {NULL, NULL, NULL}},
 };
+
+SUPERVISOR_ADAPTER_REGISTER(weather_adapter)

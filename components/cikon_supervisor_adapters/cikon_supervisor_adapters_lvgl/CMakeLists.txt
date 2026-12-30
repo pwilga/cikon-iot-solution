@@ -11,6 +11,9 @@ idf_component_register(
         "include"
 )
 
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lvgl_adapter")
+
 # Only LVGL calls the memory functions, and it is linked after this component. Without this the
 # linker does not take them.
 if(CONFIG_LV_USE_CUSTOM_MALLOC)

@@ -5,4 +5,7 @@ if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
         INCLUDE_DIRS "include"
         PRIV_REQUIRES esp_event
     )
+
+    # It registers itself, nothing calls it by name: without this the linker leaves it out
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u esp_now_rx_adapter")
 endif()

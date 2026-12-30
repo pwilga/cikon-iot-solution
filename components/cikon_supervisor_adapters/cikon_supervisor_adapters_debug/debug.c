@@ -368,3 +368,5 @@ supervisor_platform_adapter_t debug_adapter = {
     .metadata = &debug_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(debug_adapter)

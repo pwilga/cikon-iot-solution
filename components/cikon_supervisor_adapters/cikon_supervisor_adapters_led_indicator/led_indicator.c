@@ -264,3 +264,5 @@ supervisor_platform_adapter_t led_indicator_adapter = {
     .tele_group = NULL,
     .cmnd_group = led_indicator_commands,
 };
+
+SUPERVISOR_ADAPTER_REGISTER(led_indicator_adapter)

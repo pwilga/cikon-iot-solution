@@ -5,6 +5,9 @@ idf_component_register(
         "include"
 )
 
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u ds18b20_adapter")
+
 # X-Macro Pattern for Dynamic HA Entity Generation
 # =================================================
 # This section converts DS18B20_SENSOR_NAMES from Kconfig into compile-time HA metadata.

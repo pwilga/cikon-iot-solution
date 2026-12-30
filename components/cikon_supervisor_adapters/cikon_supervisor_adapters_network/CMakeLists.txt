@@ -83,3 +83,6 @@ idf_component_register(
         lwip
         openthread
 )
+
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u network_adapter")

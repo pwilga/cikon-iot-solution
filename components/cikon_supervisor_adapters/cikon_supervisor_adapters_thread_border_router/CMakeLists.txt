@@ -17,3 +17,6 @@ idf_component_register(
         esp_driver_uart
         esp_coex
 )
+
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u thread_border_router_adapter")

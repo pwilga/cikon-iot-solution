@@ -287,3 +287,5 @@ supervisor_platform_adapter_t thread_border_router_adapter = {
     .cmnd_group = thread_commands,
     .tele_on_demand_group = thread_border_router_tele,
 };
+
+SUPERVISOR_ADAPTER_REGISTER(thread_border_router_adapter)

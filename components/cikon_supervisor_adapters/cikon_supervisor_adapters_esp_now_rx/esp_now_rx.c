@@ -156,7 +156,11 @@ static const tele_entry_t esp_now_rx_telemetry[] = {{"esp_now_rx", tele_esp_now_
 
 supervisor_platform_adapter_t esp_now_rx_adapter = {
     .name = "esp_now_rx",
+    // After the network adapter: it uses the Wi-Fi of the uplink, and starts its own without one
+    .order = SUPERVISOR_ORDER_LATE,
     .init = esp_now_rx_adapter_init,
     .shutdown = esp_now_rx_adapter_shutdown,
     .tele_group = esp_now_rx_telemetry,
 };
+
+SUPERVISOR_ADAPTER_REGISTER(esp_now_rx_adapter)

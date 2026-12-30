@@ -253,3 +253,5 @@ supervisor_platform_adapter_t ds18b20_adapter = {
     .metadata = &ds18b20_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(ds18b20_adapter)

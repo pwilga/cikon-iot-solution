@@ -194,3 +194,5 @@ supervisor_platform_adapter_t button_adapter = {
     .init = button_adapter_init,
     .shutdown = button_adapter_shutdown,
 };
+
+SUPERVISOR_ADAPTER_REGISTER(button_adapter)

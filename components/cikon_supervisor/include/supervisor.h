@@ -130,6 +130,19 @@ typedef struct {
 esp_err_t supervisor_register_adapter(supervisor_platform_adapter_t *adapter);
 
 /**
+ * @brief Registers the adapter before app_main: an adapter in the build is a registered one
+ *
+ * It runs before FreeRTOS starts, so it only puts the adapter in the list; its init runs later in
+ * the supervisor task. Nothing calls the adapter by name, so its CMakeLists.txt needs
+ * target_link_libraries(${COMPONENT_LIB} INTERFACE "-u <adapter>"), or the linker leaves its
+ * file out and the adapter is gone without a word.
+ */
+#define SUPERVISOR_ADAPTER_REGISTER(adapter)                                                       \
+    static void __attribute__((constructor)) adapter##_register(void) {                            \
+        supervisor_register_adapter(&adapter);                                                     \
+    }
+
+/**
  * @brief Start the supervisor: its task brings up the core and every registered adapter, then
  * runs the loop. Returns once the adapters are up. Register the adapters before.
  * @return ESP_OK on success, ESP_FAIL when the task cannot be created

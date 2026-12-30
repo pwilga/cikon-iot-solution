@@ -20,3 +20,6 @@ idf_component_register(
         esp_netif
         lwip
 )
+
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u debug_adapter")

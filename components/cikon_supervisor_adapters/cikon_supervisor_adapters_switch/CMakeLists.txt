@@ -8,6 +8,9 @@ idf_component_register(
         nvs_flash
 )
 
+# It registers itself, nothing calls it by name: without this the linker leaves it out
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u switch_adapter")
+
 # X-Macro Pattern for Dynamic cmnd Trampoline Generation
 # =========================================================
 # One cmnd is registered per configured switch (see switch.c), each needing its own thin

@@ -92,3 +92,5 @@ supervisor_platform_adapter_t rf433_adapter = {
     .metadata = &rf433_ha_metadata,
 #endif
 };
+
+SUPERVISOR_ADAPTER_REGISTER(rf433_adapter)
