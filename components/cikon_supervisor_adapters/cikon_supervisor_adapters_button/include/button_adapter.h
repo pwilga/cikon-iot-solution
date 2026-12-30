@@ -41,7 +41,7 @@ const char *button_adapter_get_name(uint8_t idx);
 /**
  * @brief Log a button event at INFO level, using the button's name (see button_adapter_get_name)
  *
- * Convenience helper for simple device_handlers.c callbacks that just want readable
+ * Convenience helper for simple device_adapter.c callbacks that just want readable
  * logging without reimplementing the same switch/name lookup per device.
  *
  * @param button_idx Button index (0-based)
