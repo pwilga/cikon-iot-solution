@@ -111,8 +111,6 @@ static esp_err_t led_indicator_adapter_init(void) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    ESP_LOGI(TAG, "Initializing led_indicator adapter");
-
     led_indicator_config_t config = {
         .blink_lists = led_blink_lists,
         .blink_list_num = BLINK_MAX,
@@ -168,12 +166,10 @@ static esp_err_t led_indicator_adapter_init(void) {
 
     initialized = true;
 #if CONFIG_LED_INDICATOR_RGB
-    ESP_LOGI(TAG, "LED indicator initialized (rgb) on GPIO R:%d G:%d B:%d",
-             CONFIG_LED_INDICATOR_RGB_GPIO_RED, CONFIG_LED_INDICATOR_RGB_GPIO_GREEN,
-             CONFIG_LED_INDICATOR_RGB_GPIO_BLUE);
+    ESP_LOGI(TAG, "RGB LED on GPIO R:%d G:%d B:%d", CONFIG_LED_INDICATOR_RGB_GPIO_RED,
+             CONFIG_LED_INDICATOR_RGB_GPIO_GREEN, CONFIG_LED_INDICATOR_RGB_GPIO_BLUE);
 #else
-    ESP_LOGI(TAG, "LED indicator initialized (neopixel) on GPIO %d",
-             CONFIG_LED_INDICATOR_NEOPIXEL_GPIO);
+    ESP_LOGI(TAG, "Neopixel on GPIO %d", CONFIG_LED_INDICATOR_NEOPIXEL_GPIO);
 #endif
 
     // Start with connecting status
@@ -187,8 +183,6 @@ static esp_err_t led_indicator_adapter_shutdown(void) {
     if (!initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Shutting down led_indicator adapter");
 
     if (led_handle) {
         led_indicator_delete(&led_handle);

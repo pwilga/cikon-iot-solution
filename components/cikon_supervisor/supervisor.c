@@ -73,6 +73,7 @@ esp_err_t supervisor_adapter_init(supervisor_platform_adapter_t *adapter) {
         return ESP_ERR_INVALID_ARG;
     }
 
+    ESP_LOGI(TAG, "Initializing adapter: %s", adapter->name);
     esp_err_t ret = adapter->init();
 
     if (ret == ESP_OK) {
@@ -134,7 +135,14 @@ esp_err_t supervisor_register_adapter(supervisor_platform_adapter_t *adapter) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    registered_adapters[adapter_count++] = adapter;
+    // Kept in the start order: after those of a lower or the same order
+    uint8_t i = adapter_count;
+    while (i > 0 && registered_adapters[i - 1]->order > adapter->order) {
+        registered_adapters[i] = registered_adapters[i - 1];
+        i--;
+    }
+    registered_adapters[i] = adapter;
+    adapter_count++;
 
     return ESP_OK;
 }
@@ -390,7 +398,14 @@ static void supervisor_core_init(void) {
 
 static void supervisor_adapters_init(void) {
 
-    ESP_LOGI(TAG, "Initializing %d platform adapter(s)", adapter_count);
+    // The start order in one line, so an adapter missing from the build shows
+    char names[CONFIG_SUPERVISOR_MAX_ADAPTERS * 24] = "";
+    size_t used = 0;
+    for (int i = 0; i < adapter_count && used < sizeof(names); i++) {
+        used += snprintf(names + used, sizeof(names) - used, "%s%s", i ? ", " : "",
+                         registered_adapters[i]->name ? registered_adapters[i]->name : "unnamed");
+    }
+    ESP_LOGI(TAG, "Initializing %d platform adapter(s): %s", adapter_count, names);
 
     // Check safe mode before initializing adapters
     safe_mode_active = safe_mode_check();

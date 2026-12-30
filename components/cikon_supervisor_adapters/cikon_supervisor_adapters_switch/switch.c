@@ -237,8 +237,6 @@ static const command_handler_t switch_cmnd_trampolines[] = {SWITCH_CMND_LIST};
 
 static esp_err_t switch_adapter_init(void) {
 
-    ESP_LOGI(TAG, "Initializing switch adapter");
-
     if (switch_initialized) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -275,7 +273,6 @@ static esp_err_t switch_adapter_init(void) {
     }
 
     switch_initialized = true;
-    ESP_LOGI(TAG, "Switch adapter initialized");
     return ESP_OK;
 }
 
@@ -289,7 +286,6 @@ static esp_err_t switch_adapter_shutdown(void) {
     }
 
     switch_initialized = false;
-    ESP_LOGI(TAG, "Switch adapter shutdown");
     return ESP_OK;
 }
 
@@ -349,6 +345,8 @@ static const ha_metadata_t switch_ha_metadata = {
 
 supervisor_platform_adapter_t switch_adapter = {
     .name = "switch",
+    // The relays back in their state as early in the boot as can be
+    .order = SUPERVISOR_ORDER_EARLY,
     .init = switch_adapter_init,
     .shutdown = switch_adapter_shutdown,
     .tele_group = (const tele_entry_t[]){{"switch", tele_switch}, {NULL, NULL}},

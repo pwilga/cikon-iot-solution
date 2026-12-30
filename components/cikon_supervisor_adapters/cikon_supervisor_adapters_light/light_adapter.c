@@ -118,9 +118,7 @@ static void cmnd_light_apply(size_t index, const char *args_json_str) {
 }
 
 #define X(n)                                                                                       \
-    static void cmnd_light_##n(const char *args_json_str) {                                        \
-        cmnd_light_apply(n, args_json_str);                                                        \
-    }
+    static void cmnd_light_##n(const char *args_json_str) { cmnd_light_apply(n, args_json_str); }
 LIGHT_CMND_LIST
 #undef X
 
@@ -133,7 +131,6 @@ static void light_adapter_on_interval(supervisor_interval_stage_t stage) {
         light_save_state();
     }
 }
-
 
 // The wire format each light accepts, from what it can do.
 static const char *light_adapter_cmnd_description(const light_caps_t *caps) {
@@ -170,8 +167,6 @@ static void light_adapter_tele_effects(const char *tele_id, cJSON *json_root) {
 
 static esp_err_t light_adapter_init(void) {
 
-    ESP_LOGI(TAG, "Initializing light adapter");
-
     esp_err_t err = light_init();
     if (err != ESP_OK) {
         return err;
@@ -184,11 +179,8 @@ static esp_err_t light_adapter_init(void) {
                       cmnd_light_trampolines[i]);
     }
 
-    ESP_LOGI(TAG, "Light adapter initialized");
     return ESP_OK;
 }
-
-
 
 static esp_err_t light_adapter_shutdown(void) {
     // Every command goes before any teardown, so none can arrive while a strip handle is
@@ -197,9 +189,7 @@ static esp_err_t light_adapter_shutdown(void) {
         cmnd_unregister(light_name(i));
     }
 
-    esp_err_t err = light_shutdown();
-    ESP_LOGI(TAG, "Light adapter shutdown");
-    return err;
+    return light_shutdown();
 }
 
 static void tele_light(const char *tele_id, cJSON *json_root) {

@@ -78,7 +78,7 @@ static esp_err_t network_adapter_init(void) {
     }
 
     uplink = uplinks[0];
-    ESP_LOGI(TAG, "Initializing network adapter, uplink: %s", uplink->name);
+    ESP_LOGI(TAG, "Uplink: %s", uplink->name);
 
     esp_err_t err = uplink->start();
     if (err != ESP_OK) {
@@ -106,8 +106,6 @@ static esp_err_t network_adapter_shutdown(void) {
     if (!initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Shutting down network adapter");
 
     network_stop_services();
     network_services_mdns_shutdown();

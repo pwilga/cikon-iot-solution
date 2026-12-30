@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
 #include "freertos/event_groups.h"
@@ -30,6 +32,19 @@ typedef enum {
 } supervisor_interval_stage_t;
 
 /**
+ * @brief Where an adapter starts among the others
+ *
+ * The adapters start, and get the events and the intervals, from EARLY to LAST, those of one
+ * order as they were registered. An adapter that leaves the order out is NORMAL.
+ */
+typedef enum : int8_t {
+    SUPERVISOR_ORDER_EARLY = -1, // before the rest, e.g. relays back in their state at once
+    SUPERVISOR_ORDER_NORMAL = 0, // the default: nothing to wait for
+    SUPERVISOR_ORDER_LATE,       // after the adapters it uses
+    SUPERVISOR_ORDER_LAST,       // the glue of one device, after all it uses
+} supervisor_order_t;
+
+/**
  * @brief Platform adapter interface for supervisor
  *
  * Allows supervisor to work with different platforms (network, zigbee, thread, matter)
@@ -45,6 +60,12 @@ typedef struct {
      * Only critical adapters (network) should set this to true.
      */
     bool enable_in_safe_mode;
+
+    /**
+     * @brief Where the adapter starts among the others, NORMAL when left out
+     * Right after the bool, it takes a byte the struct already had as padding.
+     */
+    supervisor_order_t order;
 
     /**
      * @brief Initialize platform-specific resources
@@ -102,7 +123,7 @@ typedef struct {
 } supervisor_platform_adapter_t;
 
 /**
- * @brief Register platform adapter
+ * @brief Register platform adapter, in its place in the start order
  * @param adapter Pointer to adapter instance (must remain valid)
  * @return ESP_OK on success, ESP_ERR_NO_MEM if too many adapters
  */

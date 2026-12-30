@@ -105,11 +105,8 @@ static void esp_now_rx_event_handler(void *arg, esp_event_base_t event_base, int
 static esp_err_t esp_now_rx_adapter_init(void) {
 
     if (initialized) {
-        ESP_LOGW(TAG, "Adapter already started");
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Initializing adapter");
 
     espnow_init();
 
@@ -134,8 +131,6 @@ static esp_err_t esp_now_rx_adapter_shutdown(void) {
     if (!initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Shutting down adapter");
 
     if (espnow_event_handler_instance != NULL) {
         esp_event_handler_instance_unregister(ESP_NOW_EVENTS, ESP_NOW_EVENT_RECV_DATA,

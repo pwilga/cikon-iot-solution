@@ -97,8 +97,6 @@ static esp_err_t debug_adapter_init(void) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    ESP_LOGI(TAG, "Initializing debug adapter");
-
 #if CONFIG_DEBUG_CONSOLE
     debug_console_start();
 #endif

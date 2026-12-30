@@ -666,6 +666,8 @@ static esp_err_t lvgl_adapter_shutdown(void) {
 
 supervisor_platform_adapter_t lvgl_adapter = {
     .name = "lvgl",
+    // After the light adapter: the screen's backlight is one of its lights
+    .order = SUPERVISOR_ORDER_LATE,
     .init = lvgl_adapter_init,
     .shutdown = lvgl_adapter_shutdown,
 };

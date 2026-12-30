@@ -66,8 +66,6 @@ static esp_err_t button_adapter_init(void) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    ESP_LOGI(TAG, "Initializing button adapter");
-
     // Parse GPIO list from config
     char *str = strdup(CONFIG_BUTTON_GPIO_LIST);
     char *token = strtok(str, ",");
@@ -169,7 +167,7 @@ static esp_err_t button_adapter_init(void) {
         return ESP_FAIL;
     }
 
-    ESP_LOGI(TAG, "Button adapter initialized with %d button(s)", button_count);
+    ESP_LOGI(TAG, "%d button(s) ready", button_count);
     initialized = true;
     return ESP_OK;
 }
@@ -178,8 +176,6 @@ static esp_err_t button_adapter_shutdown(void) {
     if (!initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Shutting down button adapter");
 
     for (int i = 0; i < CONFIG_BUTTON_MAX_COUNT; i++) {
         if (button_handles[i]) {

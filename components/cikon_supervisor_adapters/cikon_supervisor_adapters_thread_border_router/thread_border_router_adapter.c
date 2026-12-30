@@ -278,6 +278,8 @@ static const tele_entry_t thread_border_router_tele[] = {{"thread", thread_tele_
 supervisor_platform_adapter_t thread_border_router_adapter = {
     .name = "thread_border_router",
     .enable_in_safe_mode = false,
+    // After the network adapter: its uplink calls esp_netif_init() before OpenThread starts here
+    .order = SUPERVISOR_ORDER_LATE,
     .init = thread_border_router_adapter_init,
     .shutdown = thread_border_router_adapter_shutdown,
     .on_event = thread_border_router_adapter_on_event,

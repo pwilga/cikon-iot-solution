@@ -172,8 +172,6 @@ static void tele_ds18b20_temps(const char *tele_id, cJSON *json_root) {
 
 static esp_err_t ds18b20_adapter_init(void) {
 
-    ESP_LOGI(TAG, "Initializing DS18B20 adapter");
-
     parse_sensor_names();
 
     // Install 1-Wire bus
@@ -197,7 +195,7 @@ static esp_err_t ds18b20_adapter_init(void) {
 
     initialized = true;
 
-    ESP_LOGI(TAG, "DS18B20 adapter initialized with %d sensor(s)", sensor_count);
+    ESP_LOGI(TAG, "Found %d sensor(s)", sensor_count);
     return ESP_OK;
 }
 
@@ -205,8 +203,6 @@ static esp_err_t ds18b20_adapter_shutdown(void) {
     if (!initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    ESP_LOGI(TAG, "Shutting down DS18B20 adapter");
 
     for (uint8_t i = 0; i < sensor_count; i++) {
         if (sensors[i].handle) {
@@ -223,7 +219,6 @@ static esp_err_t ds18b20_adapter_shutdown(void) {
     sensor_count = 0;
     initialized = false;
 
-    ESP_LOGI(TAG, "DS18B20 adapter shut down");
     return ESP_OK;
 }
 
