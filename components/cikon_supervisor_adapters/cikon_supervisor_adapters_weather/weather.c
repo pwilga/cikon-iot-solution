@@ -2,12 +2,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
-#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -16,27 +14,30 @@
 
 #include "bits_helper.h"
 #include "cmnd.h"
+#include "platform_services.h"
 #include "weather_adapter.h"
 
 #if !CONFIG_SPIRAM
-#warning "Weather without PSRAM: every fetch takes about 120 KB of internal RAM"
+#warning "Weather without PSRAM: every fetch takes its response and forecast from internal RAM"
 #endif
 
 #define TAG "cikon:adapter:weather"
 
-#define WEATHER_ADAPTER_URL "https://api.openweathermap.org/data/2.5/"
+// Plain HTTP: the weather is public, and TLS would work in PSRAM while the screen reads its frame
+// from there. The key goes in the clear.
+#define WEATHER_ADAPTER_URL "http://api.openweathermap.org/data/2.5/"
 #define WEATHER_ADAPTER_NVS "weather"
 // The forecast is about 17 KB
 #define WEATHER_ADAPTER_BODY_MAX (32 * 1024)
-#define WEATHER_ADAPTER_STACK (8 * 1024)
+// Internal RAM, only while a fetch runs
+#define WEATHER_ADAPTER_TASK_STACK (4 * 1024)
+#define WEATHER_ADAPTER_TASK_PRIORITY 2
 #define WEATHER_ADAPTER_TIMEOUT_MS 10000
-
-#define WEATHER_ADAPTER_CURRENT BIT0
-#define WEATHER_ADAPTER_FORECAST BIT1
-#define WEATHER_ADAPTER_AIR BIT2
-#define WEATHER_ADAPTER_STOP BIT3
-#define WEATHER_ADAPTER_ALL                                                                        \
-    (WEATHER_ADAPTER_CURRENT | WEATHER_ADAPTER_FORECAST | WEATHER_ADAPTER_AIR)
+// As often as SUPERVISOR_INTERVAL_10M and SUPERVISOR_INTERVAL_2H fetch them. The internet coming
+// back fetches only what is older, what an interval missed, so a link that drops every half a
+// minute does not fetch more often.
+#define WEATHER_ADAPTER_CURRENT_EVERY_S (10 * 60)
+#define WEATHER_ADAPTER_FORECAST_EVERY_S (2 * 60 * 60)
 
 #define WEATHER_ADAPTER_DAY_SECONDS 86400
 // A clock before this has not been set yet
@@ -51,10 +52,17 @@ typedef struct {
 } weather_adapter_body_t;
 
 static SemaphoreHandle_t weather_adapter_mutex;
+static bool weather_adapter_enabled; // between init and shutdown, the supervisor alone
+// Under the mutex: what is asked for and not fetched yet, the current weather with the air and the
+// forecast, and the task that fetches it, NULL while none runs
+static bool weather_adapter_want_current;
+static bool weather_adapter_want_forecast;
 static TaskHandle_t weather_adapter_task;
-static volatile bool weather_adapter_stopped;
-// Under the mutex: the command writes the settings, the task writes the weather
+// Under the mutex: the command writes the settings, the task writes the weather and the uptime of
+// its last good current weather and forecast, 0 before the first
 static weather_t weather_adapter_weather;
+static uint32_t weather_adapter_current_fetched_s;
+static uint32_t weather_adapter_forecast_fetched_s;
 static char weather_adapter_key[48];
 static char weather_adapter_lat[16];
 static char weather_adapter_lon[16];
@@ -273,7 +281,6 @@ static cJSON *weather_adapter_fetch_json(const char *endpoint, const char *query
 
     esp_http_client_config_t config = {
         .url = url,
-        .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = weather_adapter_http_event,
         .user_data = body,
         .timeout_ms = WEATHER_ADAPTER_TIMEOUT_MS,
@@ -297,16 +304,7 @@ static cJSON *weather_adapter_fetch_json(const char *endpoint, const char *query
     return root;
 }
 
-static void weather_adapter_fetch(uint32_t what) {
-    static const struct {
-        uint32_t bit;
-        const char *endpoint;
-    } endpoints[] = {
-        {WEATHER_ADAPTER_CURRENT, "weather"},
-        {WEATHER_ADAPTER_FORECAST, "forecast"},
-        {WEATHER_ADAPTER_AIR, "air_pollution"},
-    };
-
+static void weather_adapter_fetch(bool current, bool forecast) {
     char query[160];
     xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
     bool configured = weather_adapter_key[0] && weather_adapter_lat[0] && weather_adapter_lon[0];
@@ -328,37 +326,44 @@ static void weather_adapter_fetch(uint32_t what) {
         return;
     }
 
-    bool changed = false;
-    for (size_t i = 0; i < sizeof(endpoints) / sizeof(endpoints[0]); i++) {
-        if (!(what & endpoints[i].bit)) {
-            continue;
-        }
-        cJSON *root = weather_adapter_fetch_json(endpoints[i].endpoint, query, &body);
-        if (root == NULL) {
-            continue;
-        }
-        bool parsed;
-        if (endpoints[i].bit == WEATHER_ADAPTER_CURRENT) {
-            parsed = weather_adapter_parse_current(root, &weather);
-        } else if (endpoints[i].bit == WEATHER_ADAPTER_FORECAST) {
-            parsed = weather_adapter_parse_forecast(root, time(NULL), &weather);
-        } else {
-            parsed = weather_adapter_parse_air(root, &weather);
+    bool current_ok = false;
+    bool forecast_ok = false;
+    if (current) {
+        cJSON *root = weather_adapter_fetch_json("weather", query, &body);
+        current_ok = root && weather_adapter_parse_current(root, &weather);
+        if (root && !current_ok) {
+            ESP_LOGW(TAG, "weather: unexpected response");
         }
         cJSON_Delete(root);
-        if (!parsed) {
-            ESP_LOGW(TAG, "%s: unexpected response", endpoints[i].endpoint);
+        root = weather_adapter_fetch_json("air_pollution", query, &body);
+        if (root && !weather_adapter_parse_air(root, &weather)) {
+            ESP_LOGW(TAG, "air_pollution: unexpected response");
         }
-        changed |= parsed;
+        cJSON_Delete(root);
+    }
+    if (forecast) {
+        cJSON *root = weather_adapter_fetch_json("forecast", query, &body);
+        forecast_ok = root && weather_adapter_parse_forecast(root, time(NULL), &weather);
+        if (root && !forecast_ok) {
+            ESP_LOGW(TAG, "forecast: unexpected response");
+        }
+        cJSON_Delete(root);
     }
     free(body.data);
 
-    if (!changed) {
+    if (!current_ok && !forecast_ok) {
         return;
     }
     weather.updated = time(NULL);
+    uint32_t fetched_s = get_uptime_s();
     xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
     weather_adapter_weather = weather;
+    if (current_ok) {
+        weather_adapter_current_fetched_s = fetched_s;
+    }
+    if (forecast_ok) {
+        weather_adapter_forecast_fetched_s = fetched_s;
+    }
     xSemaphoreGive(weather_adapter_mutex);
     ESP_LOGI(TAG, "%s %d°C %s, next days %d/%d %d/%d %d/%d %d/%d %d/%d, air %u", weather.city,
              weather.temp, weather.text ? weather.text : "", weather.days[0].max,
@@ -367,27 +372,46 @@ static void weather_adapter_fetch(uint32_t what) {
              weather.days[4].min, weather.aqi);
 }
 
-static void weather_adapter_worker(void *arg) {
+// Fetches what is asked for, also what is asked for meanwhile, then ends
+static void weather_adapter_fetch_task(void *arg) {
     (void)arg;
     for (;;) {
-        uint32_t what = 0;
-        xTaskNotifyWait(0, UINT32_MAX, &what, portMAX_DELAY);
-        if (what & WEATHER_ADAPTER_STOP) {
+        xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
+        bool current = weather_adapter_want_current;
+        bool forecast = weather_adapter_want_forecast;
+        weather_adapter_want_current = false;
+        weather_adapter_want_forecast = false;
+        if (!current && !forecast) {
+            weather_adapter_task = NULL;
+        }
+        xSemaphoreGive(weather_adapter_mutex);
+        if (!current && !forecast) {
             break;
         }
-        weather_adapter_fetch(what);
+        weather_adapter_fetch(current, forecast);
     }
-    weather_adapter_stopped = true;
-    vTaskSuspend(NULL);
+    vTaskDelete(NULL);
 }
 
-static void weather_adapter_request(uint32_t what) {
-    if (weather_adapter_task) {
-        xTaskNotify(weather_adapter_task, what, eSetBits);
+// Asks for the current weather with the air, the forecast or both, and starts the task unless it
+// runs: one fetch at a time
+static void weather_adapter_request(bool current, bool forecast) {
+    if (!current && !forecast) {
+        return;
     }
+    xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
+    if (weather_adapter_enabled) {
+        weather_adapter_want_current |= current;
+        weather_adapter_want_forecast |= forecast;
+        if (weather_adapter_task == NULL &&
+            xTaskCreate(weather_adapter_fetch_task, "weather", WEATHER_ADAPTER_TASK_STACK, NULL,
+                        WEATHER_ADAPTER_TASK_PRIORITY, &weather_adapter_task) != pdPASS) {
+            weather_adapter_task = NULL;
+            ESP_LOGW(TAG, "No memory for the fetch, the next request starts it");
+        }
+    }
+    xSemaphoreGive(weather_adapter_mutex);
 }
-
-// ---- settings ----
 
 static void weather_adapter_load(void) {
     nvs_handle_t nvs;
@@ -441,10 +465,8 @@ static void weather_adapter_cmnd(const char *args_json_str) {
         nvs_close(nvs);
     }
     cJSON_Delete(args);
-    weather_adapter_request(WEATHER_ADAPTER_ALL);
+    weather_adapter_request(true, true);
 }
-
-// ---- adapter ----
 
 bool weather_adapter_get(weather_t *weather) {
     if (weather_adapter_mutex == NULL) {
@@ -457,50 +479,59 @@ bool weather_adapter_get(weather_t *weather) {
 }
 
 static esp_err_t weather_adapter_init(void) {
-    if (weather_adapter_task) {
+    if (weather_adapter_enabled) {
         return ESP_ERR_INVALID_STATE;
     }
     if (weather_adapter_mutex == NULL) {
         weather_adapter_mutex = xSemaphoreCreateMutex();
     }
     weather_adapter_load();
-    weather_adapter_stopped = false;
-    // The stack goes to PSRAM where there is some, the task lives as long as the adapter
-    if (xTaskCreateWithCaps(weather_adapter_worker, "weather", WEATHER_ADAPTER_STACK, NULL, 2,
-                            &weather_adapter_task, MALLOC_CAP_SPIRAM) != pdPASS &&
-        xTaskCreateWithCaps(weather_adapter_worker, "weather", WEATHER_ADAPTER_STACK, NULL, 2,
-                            &weather_adapter_task, MALLOC_CAP_INTERNAL) != pdPASS) {
-        weather_adapter_task = NULL;
-        return ESP_ERR_NO_MEM;
-    }
+    weather_adapter_enabled = true;
     return ESP_OK;
 }
 
 static esp_err_t weather_adapter_shutdown(void) {
-    if (weather_adapter_task == NULL) {
+    if (!weather_adapter_enabled) {
         return ESP_ERR_INVALID_STATE;
     }
-    weather_adapter_request(WEATHER_ADAPTER_STOP);
-    // A fetch under way ends within the timeouts of its requests
-    for (int i = 0; i < 3 * WEATHER_ADAPTER_TIMEOUT_MS / 100 && !weather_adapter_stopped; i++) {
+    weather_adapter_enabled = false;
+    xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
+    weather_adapter_want_current = false;
+    weather_adapter_want_forecast = false;
+    xSemaphoreGive(weather_adapter_mutex);
+    // A fetch under way ends within the timeouts of its requests, then its task deletes itself
+    for (int i = 0; i < 3 * WEATHER_ADAPTER_TIMEOUT_MS / 100; i++) {
+        xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
+        bool running = weather_adapter_task != NULL;
+        xSemaphoreGive(weather_adapter_mutex);
+        if (!running) {
+            break;
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-    vTaskDeleteWithCaps(weather_adapter_task);
-    weather_adapter_task = NULL;
     return ESP_OK;
 }
 
 static void weather_adapter_on_event(EventBits_t bits) {
     if (bits & NETWORK_INTERNET_READY) {
-        weather_adapter_request(WEATHER_ADAPTER_ALL);
+        uint32_t uptime_s = get_uptime_s();
+        xSemaphoreTake(weather_adapter_mutex, portMAX_DELAY);
+        bool current =
+            weather_adapter_current_fetched_s == 0 ||
+            uptime_s - weather_adapter_current_fetched_s >= WEATHER_ADAPTER_CURRENT_EVERY_S;
+        bool forecast =
+            weather_adapter_forecast_fetched_s == 0 ||
+            uptime_s - weather_adapter_forecast_fetched_s >= WEATHER_ADAPTER_FORECAST_EVERY_S;
+        xSemaphoreGive(weather_adapter_mutex);
+        weather_adapter_request(current, forecast);
     }
 }
 
 static void weather_adapter_on_interval(supervisor_interval_stage_t stage) {
     if (stage == SUPERVISOR_INTERVAL_10M) {
-        weather_adapter_request(WEATHER_ADAPTER_CURRENT | WEATHER_ADAPTER_AIR);
+        weather_adapter_request(true, false);
     } else if (stage == SUPERVISOR_INTERVAL_2H) {
-        weather_adapter_request(WEATHER_ADAPTER_FORECAST);
+        weather_adapter_request(false, true);
     }
 }
 

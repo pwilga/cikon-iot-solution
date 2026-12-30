@@ -5,6 +5,5 @@ idf_component_register(
         "include"
     PRIV_REQUIRES
         esp_http_client
-        mbedtls
         nvs_flash
 )
